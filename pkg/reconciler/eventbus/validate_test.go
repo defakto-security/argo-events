@@ -179,6 +179,14 @@ func TestValidate(t *testing.T) {
 		assert.Contains(t, err.Error(), "needs at least one entry")
 	})
 
+	t.Run("test exotic js eventbus spiffe", func(t *testing.T) {
+		eb := testJetStreamExoticBus.DeepCopy()
+		eb.Spec.JetStreamExotic.TLS = &v1alpha1.TLSConfig{Spiffe: &v1alpha1.SPIFFEConfig{SocketPath: "/s.sock"}}
+		err := ValidateEventBus(eb)
+		assert.Error(t, err)
+		assert.Contains(t, err.Error(), "spec.jetstreamExotic.tls")
+	})
+
 	t.Run("test exotic js eventbus empty URL", func(t *testing.T) {
 		eb := testJetStreamExoticBus.DeepCopy()
 		eb.Spec.JetStreamExotic.URL = ""

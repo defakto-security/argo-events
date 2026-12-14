@@ -56,6 +56,11 @@ func ValidateEventBus(eb *v1alpha1.EventBus) error {
 		}
 	}
 	if x := eb.Spec.JetStreamExotic; x != nil {
+		if x.TLS != nil && x.TLS.Spiffe != nil {
+			if err := v1alpha1.ValidateTLSConfig(x.TLS); err != nil {
+				return fmt.Errorf("invalid spec: \"spec.jetstreamExotic.tls\" %w", err)
+			}
+		}
 		if x.URL == "" {
 			return fmt.Errorf("\"spec.jetstreamExotic.url\" is missing")
 		}

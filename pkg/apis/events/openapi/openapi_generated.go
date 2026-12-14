@@ -7132,7 +7132,7 @@ func schema_pkg_apis_events_v1alpha1_SPIFFEConfig(ref common.ReferenceCallback) 
 				Properties: map[string]spec.Schema{
 					"socketPath": {
 						SchemaProps: spec.SchemaProps{
-							Description: "SocketPath is the path of the Workload API socket.",
+							Description: "SocketPath is the absolute path of the Workload API socket.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -7140,7 +7140,7 @@ func schema_pkg_apis_events_v1alpha1_SPIFFEConfig(ref common.ReferenceCallback) 
 					},
 					"peerSpiffeIds": {
 						SchemaProps: spec.SchemaProps{
-							Description: "PeerSpiffeIDs lists the SPIFFE IDs we accept on the other side of the connection. When we dial out, it checks the server. When we accept calls, it checks the client. The peer passes if it matches any entry, and the whole ID must match. In an entry, `*` matches any characters inside one path segment, never `/`. A segment that is exactly `**` matches zero or more whole segments. A trailing `/` is ignored. An entry with no wildcard is an exact match.",
+							Description: "PeerSpiffeIDs lists the SPIFFE IDs we accept on the other side of the connection. When we dial out, it checks the server. When we accept calls, it checks the client. The peer passes if it matches any entry, and the whole ID must match. In an entry, `*` matches any characters inside one path segment, never `/`. A segment that is exactly `**` matches zero or more whole segments. A trailing `/` is ignored. An entry with no wildcard is an exact match. The trust domain may use `*`. Only lower case letters, digits, `.`, `-` and `_` are allowed there. Path segments also allow upper case letters. `.` and `..` segments are not allowed.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -8196,7 +8196,7 @@ func schema_pkg_apis_events_v1alpha1_TLSConfig(ref common.ReferenceCallback) com
 					},
 					"spiffe": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Spiffe configures TLS with short-lived SPIFFE X.509 SVIDs from the Workload API. It cannot be combined with the Secret fields or insecureSkipVerify.",
+							Description: "Spiffe configures TLS with short-lived SPIFFE X.509 SVIDs from the Workload API. It cannot be combined with the Secret fields, enabled or insecureSkipVerify. The runtime does not use it yet, so setting it makes TLS setup fail.",
 							Ref:         ref("github.com/argoproj/argo-events/pkg/apis/events/v1alpha1.SPIFFEConfig"),
 						},
 					},

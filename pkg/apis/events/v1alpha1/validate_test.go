@@ -179,7 +179,15 @@ func TestValidateSPIFFEConfig(t *testing.T) {
 		want string
 	}{
 		"empty list":          {nil, sock, "needs at least one entry"},
-		"no socket":           {[]string{valid[0]}, "", "socketPath is required"},
+		"no socket":           {[]string{valid[0]}, "", "socketPath must be an absolute path"},
+		"relative socket":     {[]string{valid[0]}, "spire.sock", "absolute path"},
+		"uppercase td":        {[]string{"spiffe://Corp.example/sa/x"}, sock, "trust domain"},
+		"port in td":          {[]string{"spiffe://td:443/sa/x"}, sock, "trust domain"},
+		"query":               {[]string{"spiffe://td/sa/x?y"}, sock, "invalid path segment"},
+		"fragment":            {[]string{"spiffe://td/sa/x#y"}, sock, "invalid path segment"},
+		"percent":             {[]string{"spiffe://td/sa/a%2Fb"}, sock, "invalid path segment"},
+		"space":               {[]string{"spiffe://td/sa/a b"}, sock, "invalid path segment"},
+		"dot dot":             {[]string{"spiffe://td/../x"}, sock, "invalid path segment"},
 		"no scheme":           {[]string{"corp.defakto.security/ns/x"}, sock, "must start with spiffe://"},
 		"https scheme":        {[]string{"https://corp.defakto.security/ns/x"}, sock, "must start with spiffe://"},
 		"only wildcard":       {[]string{"spiffe://*"}, sock, "literal part"},
@@ -211,6 +219,7 @@ func TestValidateSPIFFEConfig(t *testing.T) {
 			"clientCertSecret":   {Spiffe: spiffe, ClientCertSecret: &corev1.SecretKeySelector{}},
 			"clientKeySecret":    {Spiffe: spiffe, ClientKeySecret: &corev1.SecretKeySelector{}},
 			"insecureSkipVerify": {Spiffe: spiffe, InsecureSkipVerify: true},
+			"enabled":            {Spiffe: spiffe, Enabled: true},
 		} {
 			err := ValidateTLSConfig(c)
 			assert.Error(t, err, name)

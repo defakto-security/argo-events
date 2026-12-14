@@ -18221,7 +18221,7 @@ Description
 
 <p>
 
-SocketPath is the path of the Workload API socket.
+SocketPath is the absolute path of the Workload API socket.
 </p>
 
 </td>
@@ -18246,7 +18246,10 @@ and the whole ID must match. In an entry, <code>\*</code> matches any
 characters inside one path segment, never <code>/</code>. A segment that
 is exactly <code>\*\*</code> matches zero or more whole segments. A
 trailing <code>/</code> is ignored. An entry with no wildcard is an
-exact match.
+exact match. The trust domain may use <code>\*</code>. Only lower case
+letters, digits, <code>.</code>, <code>-</code> and <code>\_</code> are
+allowed there. Path segments also allow upper case letters.
+<code>.</code> and <code>..</code> segments are not allowed.
 </p>
 
 </td>
@@ -20907,8 +20910,9 @@ for Brokers that needs TLS without key authentication
 <p>
 
 Spiffe configures TLS with short-lived SPIFFE X.509 SVIDs from the
-Workload API. It cannot be combined with the Secret fields or
-insecureSkipVerify.
+Workload API. It cannot be combined with the Secret fields, enabled or
+insecureSkipVerify. The runtime does not use it yet, so setting it makes
+TLS setup fail.
 </p>
 
 </td>

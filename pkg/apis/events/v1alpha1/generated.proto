@@ -2778,7 +2778,7 @@ message SNSEventSource {
 // SPIFFEConfig configures TLS with SVIDs from the SPIFFE Workload API.
 // Our own identity and the trust bundle come from the Workload API.
 message SPIFFEConfig {
-  // SocketPath is the path of the Workload API socket.
+  // SocketPath is the absolute path of the Workload API socket.
   optional string socketPath = 1;
 
   // PeerSpiffeIDs lists the SPIFFE IDs we accept on the other side of the connection.
@@ -2787,6 +2787,8 @@ message SPIFFEConfig {
   // In an entry, `*` matches any characters inside one path segment, never `/`.
   // A segment that is exactly `**` matches zero or more whole segments.
   // A trailing `/` is ignored. An entry with no wildcard is an exact match.
+  // The trust domain may use `*`. Only lower case letters, digits, `.`, `-` and `_` are allowed there.
+  // Path segments also allow upper case letters. `.` and `..` segments are not allowed.
   repeated string peerSpiffeIds = 2;
 }
 
@@ -3177,7 +3179,8 @@ message TLSConfig {
   optional bool enabled = 5;
 
   // Spiffe configures TLS with short-lived SPIFFE X.509 SVIDs from the Workload API.
-  // It cannot be combined with the Secret fields or insecureSkipVerify.
+  // It cannot be combined with the Secret fields, enabled or insecureSkipVerify.
+  // The runtime does not use it yet, so setting it makes TLS setup fail.
   // +optional
   optional SPIFFEConfig spiffe = 6;
 }
