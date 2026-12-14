@@ -131,6 +131,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"github.com/argoproj/argo-events/pkg/apis/events/v1alpha1.SASLConfig":                   schema_pkg_apis_events_v1alpha1_SASLConfig(ref),
 		"github.com/argoproj/argo-events/pkg/apis/events/v1alpha1.SFTPEventSource":              schema_pkg_apis_events_v1alpha1_SFTPEventSource(ref),
 		"github.com/argoproj/argo-events/pkg/apis/events/v1alpha1.SNSEventSource":               schema_pkg_apis_events_v1alpha1_SNSEventSource(ref),
+		"github.com/argoproj/argo-events/pkg/apis/events/v1alpha1.SPIFFEConfig":                 schema_pkg_apis_events_v1alpha1_SPIFFEConfig(ref),
 		"github.com/argoproj/argo-events/pkg/apis/events/v1alpha1.SQSEventSource":               schema_pkg_apis_events_v1alpha1_SQSEventSource(ref),
 		"github.com/argoproj/argo-events/pkg/apis/events/v1alpha1.SchemaRegistryConfig":         schema_pkg_apis_events_v1alpha1_SchemaRegistryConfig(ref),
 		"github.com/argoproj/argo-events/pkg/apis/events/v1alpha1.SecureHeader":                 schema_pkg_apis_events_v1alpha1_SecureHeader(ref),
@@ -7122,6 +7123,43 @@ func schema_pkg_apis_events_v1alpha1_SNSEventSource(ref common.ReferenceCallback
 	}
 }
 
+func schema_pkg_apis_events_v1alpha1_SPIFFEConfig(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "SPIFFEConfig configures TLS with SVIDs from the SPIFFE Workload API. Our own identity and the trust bundle come from the Workload API.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"socketPath": {
+						SchemaProps: spec.SchemaProps{
+							Description: "SocketPath is the path of the Workload API socket.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"peerSpiffeIds": {
+						SchemaProps: spec.SchemaProps{
+							Description: "PeerSpiffeIDs lists the SPIFFE IDs we accept on the other side of the connection. When we dial out, it checks the server. When we accept calls, it checks the client. The peer passes if it matches any entry, and the whole ID must match. In an entry, `*` matches any characters inside one path segment, never `/`. A segment that is exactly `**` matches zero or more whole segments. A trailing `/` is ignored. An entry with no wildcard is an exact match.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"socketPath", "peerSpiffeIds"},
+			},
+		},
+	}
+}
+
 func schema_pkg_apis_events_v1alpha1_SQSEventSource(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -8121,7 +8159,7 @@ func schema_pkg_apis_events_v1alpha1_TLSConfig(ref common.ReferenceCallback) com
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "TLSConfig refers to TLS configuration for a client.",
+				Description: "TLSConfig refers to TLS configuration. A client uses it to dial a server. A server uses it to accept callers.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"caCertSecret": {
@@ -8156,11 +8194,17 @@ func schema_pkg_apis_events_v1alpha1_TLSConfig(ref common.ReferenceCallback) com
 							Format:      "",
 						},
 					},
+					"spiffe": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Spiffe configures TLS with short-lived SPIFFE X.509 SVIDs from the Workload API. It cannot be combined with the Secret fields or insecureSkipVerify.",
+							Ref:         ref("github.com/argoproj/argo-events/pkg/apis/events/v1alpha1.SPIFFEConfig"),
+						},
+					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"k8s.io/api/core/v1.SecretKeySelector"},
+			"github.com/argoproj/argo-events/pkg/apis/events/v1alpha1.SPIFFEConfig", "k8s.io/api/core/v1.SecretKeySelector"},
 	}
 }
 
