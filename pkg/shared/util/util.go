@@ -19,6 +19,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	aev1 "github.com/argoproj/argo-events/pkg/apis/events/v1alpha1"
+	"github.com/argoproj/argo-events/pkg/shared/spiffe"
 )
 
 // GetClientConfig return rest config, if path not specified, assume in cluster config
@@ -209,7 +210,11 @@ func GetTLSConfig(config *aev1.TLSConfig) (*tls.Config, error) {
 		return nil, fmt.Errorf("TLSConfig is nil")
 	}
 	if config.Spiffe != nil {
-		return nil, fmt.Errorf("tls.spiffe is not supported yet")
+		// Reject sibling fields that spiffe cannot be combined with.
+		if err := aev1.ValidateTLSConfig(config); err != nil {
+			return nil, err
+		}
+		return spiffe.ClientTLSConfig(config.Spiffe)
 	}
 
 	if config.InsecureSkipVerify {

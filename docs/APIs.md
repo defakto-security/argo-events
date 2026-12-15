@@ -18248,7 +18248,12 @@ is exactly <code>\*\*</code> matches zero or more whole segments. A
 trailing <code>/</code> is ignored. An entry with no wildcard is an
 exact match. The trust domain may use <code>\*</code>. Only lower case
 letters, digits, <code>.</code>, <code>-</code> and <code>\_</code> are
-allowed there.
+allowed there. A <code>*</code> in the trust domain matches any
+characters, dots included, so <code>*.internal.tld</code> also matches
+<code>a.b.internal.tld</code>. With a <code>\*</code> trust domain, an
+ID from any trust domain that the Workload API holds a bundle for,
+federated ones included, can match. The rest of the entry must still
+match.
 </p>
 
 </td>
