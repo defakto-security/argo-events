@@ -3,11 +3,16 @@ on:
   push:
     branches:
       - "master"
+      - "spiffe"
       - "release-*"
+    tags:
+      - "v*"
   pull_request:
     branches:
       - "master"
+      - "spiffe"
       - "release-*"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -91,6 +96,7 @@ jobs:
       - run: git diff --exit-code
 
   e2e-tests:
+    if: github.event_name != 'pull_request'
     name: E2E Tests
     runs-on: ubuntu-latest
     timeout-minutes: 25
