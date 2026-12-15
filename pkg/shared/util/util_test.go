@@ -355,17 +355,20 @@ func TestNewCertPoolFromPEM(t *testing.T) {
 	}
 }
 
+// Workload API socket path the SPIFFE tests use.
+const spiffeTestSock = "/s.sock"
+
 func TestGetTLSConfigSpiffeInvalid(t *testing.T) {
-	_, err := GetTLSConfig(&aev1.TLSConfig{Spiffe: &aev1.SPIFFEConfig{SocketPath: "/s.sock"}})
+	_, err := GetTLSConfig(&aev1.TLSConfig{Spiffe: &aev1.SPIFFEConfig{SocketPath: spiffeTestSock}})
 	assert.ErrorContains(t, err, "needs at least one entry")
 }
 
 func TestGetTLSConfigSpiffeRejectsSiblingFields(t *testing.T) {
 	peers := []string{"spiffe://td/sa/x"}
 	for name, c := range map[string]*aev1.TLSConfig{
-		"insecureSkipVerify": {InsecureSkipVerify: true, Spiffe: &aev1.SPIFFEConfig{SocketPath: "/s.sock", PeerSpiffeIDs: peers}},
-		"enabled":            {Enabled: true, Spiffe: &aev1.SPIFFEConfig{SocketPath: "/s.sock", PeerSpiffeIDs: peers}},
-		"caCertSecret":       {CACertSecret: &corev1.SecretKeySelector{Key: "ca"}, Spiffe: &aev1.SPIFFEConfig{SocketPath: "/s.sock", PeerSpiffeIDs: peers}},
+		"insecureSkipVerify": {InsecureSkipVerify: true, Spiffe: &aev1.SPIFFEConfig{SocketPath: spiffeTestSock, PeerSpiffeIDs: peers}},
+		"enabled":            {Enabled: true, Spiffe: &aev1.SPIFFEConfig{SocketPath: spiffeTestSock, PeerSpiffeIDs: peers}},
+		"caCertSecret":       {CACertSecret: &corev1.SecretKeySelector{Key: "ca"}, Spiffe: &aev1.SPIFFEConfig{SocketPath: spiffeTestSock, PeerSpiffeIDs: peers}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := GetTLSConfig(c)
