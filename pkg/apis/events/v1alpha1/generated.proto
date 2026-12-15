@@ -2782,13 +2782,13 @@ message SPIFFEConfig {
   optional string socketPath = 1;
 
   // PeerSpiffeIDs lists the SPIFFE IDs we accept on the other side of the connection.
-  // When we dial out, it checks the server. When we accept calls, it checks the client.
-  // The peer passes if it matches any entry, and the whole ID must match.
+  // Used on a client connection, it validates the target server.
+  // Used on a server connection, it validates the inbound caller.
+  // Peer passes if it matches any entry.
   // In an entry, `*` matches any characters inside one path segment, never `/`.
   // A segment that is exactly `**` matches zero or more whole segments.
   // A trailing `/` is ignored. An entry with no wildcard is an exact match.
   // The trust domain may use `*`. Only lower case letters, digits, `.`, `-` and `_` are allowed there.
-  // Path segments also allow upper case letters. `.` and `..` segments are not allowed.
   repeated string peerSpiffeIds = 2;
 }
 
@@ -3158,7 +3158,8 @@ message StripeEventSource {
   map<string, string> metadata = 5;
 }
 
-// TLSConfig refers to TLS configuration. A client uses it to dial a server.
+// TLSConfig refers to TLS configuration.
+// A client uses it to dial a server.
 // A server uses it to accept callers.
 message TLSConfig {
   // CACertSecret refers to the secret that contains the CA cert
@@ -3180,7 +3181,6 @@ message TLSConfig {
 
   // Spiffe configures TLS with short-lived SPIFFE X.509 SVIDs from the Workload API.
   // It cannot be combined with the Secret fields, enabled or insecureSkipVerify.
-  // The runtime does not use it yet, so setting it makes TLS setup fail.
   // +optional
   optional SPIFFEConfig spiffe = 6;
 }

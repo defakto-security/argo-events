@@ -152,6 +152,12 @@ func TestValidateSASLConfig(t *testing.T) {
 	})
 }
 
+// Error text the SPIFFE validation tests look for.
+const (
+	errPathSegment = "invalid path segment"
+	errLiteralPart = "literal part"
+)
+
 func TestValidateSPIFFEConfig(t *testing.T) {
 	const sock = "/spiffe-workload-api/spire-agent.sock"
 	valid := []string{
@@ -183,25 +189,25 @@ func TestValidateSPIFFEConfig(t *testing.T) {
 		"relative socket":     {[]string{valid[0]}, "spire.sock", "absolute path"},
 		"uppercase td":        {[]string{"spiffe://Corp.example/sa/x"}, sock, "trust domain"},
 		"port in td":          {[]string{"spiffe://td:443/sa/x"}, sock, "trust domain"},
-		"query":               {[]string{"spiffe://td/sa/x?y"}, sock, "invalid path segment"},
-		"fragment":            {[]string{"spiffe://td/sa/x#y"}, sock, "invalid path segment"},
-		"percent":             {[]string{"spiffe://td/sa/a%2Fb"}, sock, "invalid path segment"},
-		"space":               {[]string{"spiffe://td/sa/a b"}, sock, "invalid path segment"},
-		"dot dot":             {[]string{"spiffe://td/../x"}, sock, "invalid path segment"},
+		"query":               {[]string{"spiffe://td/sa/x?y"}, sock, errPathSegment},
+		"fragment":            {[]string{"spiffe://td/sa/x#y"}, sock, errPathSegment},
+		"percent":             {[]string{"spiffe://td/sa/a%2Fb"}, sock, errPathSegment},
+		"space":               {[]string{"spiffe://td/sa/a b"}, sock, errPathSegment},
+		"dot dot":             {[]string{"spiffe://td/../x"}, sock, errPathSegment},
 		"no scheme":           {[]string{"corp.defakto.security/ns/x"}, sock, "must start with spiffe://"},
 		"https scheme":        {[]string{"https://corp.defakto.security/ns/x"}, sock, "must start with spiffe://"},
-		"only wildcard":       {[]string{"spiffe://*"}, sock, "literal part"},
-		"wildcard path":       {[]string{"spiffe://corp.defakto.security/*"}, sock, "literal part"},
-		"wildcard segments":   {[]string{"spiffe://*/*/*"}, sock, "literal part"},
+		"only wildcard":       {[]string{"spiffe://*"}, sock, errLiteralPart},
+		"wildcard path":       {[]string{"spiffe://corp.defakto.security/*"}, sock, errLiteralPart},
+		"wildcard segments":   {[]string{"spiffe://*/*/*"}, sock, errLiteralPart},
 		"no trust domain":     {[]string{"spiffe:///ns/x"}, sock, "needs a trust domain"},
-		"bad entry among ok":  {[]string{valid[0], "spiffe://*"}, sock, "literal part"},
-		"trust domain only":   {[]string{"spiffe://corp.defakto.security"}, sock, "literal part"},
-		"only double star":    {[]string{"spiffe://*/**"}, sock, "literal part"},
+		"bad entry among ok":  {[]string{valid[0], "spiffe://*"}, sock, errLiteralPart},
+		"trust domain only":   {[]string{"spiffe://corp.defakto.security"}, sock, errLiteralPart},
+		"only double star":    {[]string{"spiffe://*/**"}, sock, errLiteralPart},
 		"double star in td":   {[]string{"spiffe://**/sa/x"}, sock, "use *"},
 		"double star in seg":  {[]string{"spiffe://td/sa/a**b"}, sock, "whole segment"},
 		"triple star":         {[]string{"spiffe://td/sa/***"}, sock, "whole segment"},
 		"empty segment":       {[]string{"spiffe://td/sa//x"}, sock, "empty path segment"},
-		"trailing slash only": {[]string{"spiffe://corp.defakto.security/"}, sock, "literal part"},
+		"trailing slash only": {[]string{"spiffe://corp.defakto.security/"}, sock, errLiteralPart},
 	}
 	for name, tc := range invalid {
 		t.Run("invalid "+name, func(t *testing.T) {
