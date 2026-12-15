@@ -228,4 +228,10 @@ func TestNewPulsarTriggerRejectsSpiffe(t *testing.T) {
 	}
 	_, err := NewPulsarTrigger(sensorObj.DeepCopy(), trigger, sharedutil.NewStringKeyedMap[pulsar.Producer](), logging.NewArgoEventsLogger())
 	assert.ErrorContains(t, err, "tls.spiffe is not supported yet")
+
+	// Also rejected when a producer is already cached.
+	producers := sharedutil.NewStringKeyedMap[pulsar.Producer]()
+	producers.Store(trigger.Template.Name, &mockPulsarProducer{topic: testTopic, name: testProducer})
+	_, err = NewPulsarTrigger(sensorObj.DeepCopy(), trigger, producers, logging.NewArgoEventsLogger())
+	assert.ErrorContains(t, err, "tls.spiffe is not supported yet")
 }
