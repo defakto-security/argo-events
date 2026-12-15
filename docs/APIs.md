@@ -18167,6 +18167,98 @@ token for credentials
 
 </table>
 
+<h3 id="argoproj.io/v1alpha1.SPIFFEConfig">
+
+SPIFFEConfig
+</h3>
+
+<p>
+
+(<em>Appears on:</em>
+<a href="#argoproj.io/v1alpha1.TLSConfig">TLSConfig</a>)
+</p>
+
+<p>
+
+<p>
+
+SPIFFEConfig configures TLS with SVIDs from the SPIFFE Workload API. Our
+own identity and the trust bundle come from the Workload API.
+</p>
+
+</p>
+
+<table>
+
+<thead>
+
+<tr>
+
+<th>
+
+Field
+</th>
+
+<th>
+
+Description
+</th>
+
+</tr>
+
+</thead>
+
+<tbody>
+
+<tr>
+
+<td>
+
+<code>socketPath</code></br> <em> string </em>
+</td>
+
+<td>
+
+<p>
+
+SocketPath is the absolute path of the Workload API socket.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>peerSpiffeIds</code></br> <em> \[\]string </em>
+</td>
+
+<td>
+
+<p>
+
+PeerSpiffeIDs lists the SPIFFE IDs we accept on the other side of the
+connection. Used on a client connection, it validates the target server.
+Used on a server connection, it validates the inbound caller. Peer
+passes if it matches any entry. In an entry, <code>\*</code> matches any
+characters inside one path segment, never <code>/</code>. A segment that
+is exactly <code>\*\*</code> matches zero or more whole segments. A
+trailing <code>/</code> is ignored. An entry with no wildcard is an
+exact match. The trust domain may use <code>\*</code>. Only lower case
+letters, digits, <code>.</code>, <code>-</code> and <code>\_</code> are
+allowed there.
+</p>
+
+</td>
+
+</tr>
+
+</tbody>
+
+</table>
+
 <h3 id="argoproj.io/v1alpha1.SQSEventSource">
 
 SQSEventSource
@@ -20675,7 +20767,8 @@ TLSConfig
 
 <p>
 
-TLSConfig refers to TLS configuration for a client.
+TLSConfig refers to TLS configuration. A client uses it to dial a
+server. A server uses it to accept callers.
 </p>
 
 </p>
@@ -20796,6 +20889,28 @@ TLSConfig. (Defaults to false)
 
 Enabled indicates if TLS is enabled. Added for compatibility proposes
 for Brokers that needs TLS without key authentication
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>spiffe</code></br> <em>
+<a href="#argoproj.io/v1alpha1.SPIFFEConfig"> SPIFFEConfig </a> </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+Spiffe configures TLS with short-lived SPIFFE X.509 SVIDs from the
+Workload API. It cannot be combined with the Secret fields, enabled or
+insecureSkipVerify.
 </p>
 
 </td>

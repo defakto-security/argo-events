@@ -208,6 +208,9 @@ func GetTLSConfig(config *aev1.TLSConfig) (*tls.Config, error) {
 	if config == nil {
 		return nil, fmt.Errorf("TLSConfig is nil")
 	}
+	if config.Spiffe != nil {
+		return nil, fmt.Errorf("tls.spiffe is not supported yet")
+	}
 
 	if config.InsecureSkipVerify {
 		tlsConfig := &tls.Config{

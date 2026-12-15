@@ -3795,6 +3795,27 @@
         }
       }
     },
+    "io.argoproj.events.v1alpha1.SPIFFEConfig": {
+      "description": "SPIFFEConfig configures TLS with SVIDs from the SPIFFE Workload API. Our own identity and the trust bundle come from the Workload API.",
+      "type": "object",
+      "required": [
+        "socketPath",
+        "peerSpiffeIds"
+      ],
+      "properties": {
+        "peerSpiffeIds": {
+          "description": "PeerSpiffeIDs lists the SPIFFE IDs we accept on the other side of the connection. Used on a client connection, it validates the target server. Used on a server connection, it validates the inbound caller. Peer passes if it matches any entry. In an entry, `*` matches any characters inside one path segment, never `/`. A segment that is exactly `**` matches zero or more whole segments. A trailing `/` is ignored. An entry with no wildcard is an exact match. The trust domain may use `*`. Only lower case letters, digits, `.`, `-` and `_` are allowed there.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "socketPath": {
+          "description": "SocketPath is the absolute path of the Workload API socket.",
+          "type": "string"
+        }
+      }
+    },
     "io.argoproj.events.v1alpha1.SQSEventSource": {
       "description": "SQSEventSource refers to event-source for AWS SQS related events",
       "type": "object",
@@ -4331,7 +4352,7 @@
       }
     },
     "io.argoproj.events.v1alpha1.TLSConfig": {
-      "description": "TLSConfig refers to TLS configuration for a client.",
+      "description": "TLSConfig refers to TLS configuration. A client uses it to dial a server. A server uses it to accept callers.",
       "type": "object",
       "properties": {
         "caCertSecret": {
@@ -4353,6 +4374,10 @@
         "insecureSkipVerify": {
           "description": "If true, skips creation of TLSConfig with certs and creates an empty TLSConfig. (Defaults to false)",
           "type": "boolean"
+        },
+        "spiffe": {
+          "description": "Spiffe configures TLS with short-lived SPIFFE X.509 SVIDs from the Workload API. It cannot be combined with the Secret fields, enabled or insecureSkipVerify.",
+          "$ref": "#/definitions/io.argoproj.events.v1alpha1.SPIFFEConfig"
         }
       }
     },

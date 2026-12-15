@@ -354,3 +354,9 @@ func TestNewCertPoolFromPEM(t *testing.T) {
 		})
 	}
 }
+
+func TestGetTLSConfigSpiffeNotSupportedYet(t *testing.T) {
+	_, err := GetTLSConfig(&aev1.TLSConfig{Spiffe: &aev1.SPIFFEConfig{SocketPath: "/s.sock", PeerSpiffeIDs: []string{"spiffe://td/sa/x"}}})
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "not supported yet")
+}

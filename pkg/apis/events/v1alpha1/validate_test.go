@@ -151,3 +151,85 @@ func TestValidateSASLConfig(t *testing.T) {
 		assert.Nil(t, err)
 	})
 }
+
+// Error text the SPIFFE validation tests look for.
+const (
+	errPathSegment = "invalid path segment"
+	errLiteralPart = "literal part"
+)
+
+func TestValidateSPIFFEConfig(t *testing.T) {
+	const sock = "/spiffe-workload-api/spire-agent.sock"
+	valid := []string{
+		"spiffe://corp.defakto.security/corp-eks-01/ns/temporal/sa/temporal-server/component/frontend-tls",
+		"spiffe://*/corp-eks-01/ns/temporal/sa/temporal-server/*",
+		"spiffe://shadow.defakto.security/**/sa/temporal-server/**",
+		"spiffe://*.internal.tld/**/cluster/k8s-cluster-name/**/sa/kafka/**",
+		"spiffe://internal.tld/**/sa/*-event-sensor/",
+	}
+	for _, id := range valid {
+		t.Run("valid "+id, func(t *testing.T) {
+			c := &TLSConfig{Spiffe: &SPIFFEConfig{SocketPath: sock, PeerSpiffeIDs: []string{id}}}
+			assert.NoError(t, ValidateTLSConfig(c))
+		})
+	}
+
+	t.Run("several entries", func(t *testing.T) {
+		c := &TLSConfig{Spiffe: &SPIFFEConfig{SocketPath: sock, PeerSpiffeIDs: valid}}
+		assert.NoError(t, ValidateTLSConfig(c))
+	})
+
+	invalid := map[string]struct {
+		ids  []string
+		sock string
+		want string
+	}{
+		"empty list":          {nil, sock, "needs at least one entry"},
+		"no socket":           {[]string{valid[0]}, "", "socketPath must be an absolute path"},
+		"relative socket":     {[]string{valid[0]}, "spire.sock", "absolute path"},
+		"uppercase td":        {[]string{"spiffe://Corp.example/sa/x"}, sock, "trust domain"},
+		"port in td":          {[]string{"spiffe://td:443/sa/x"}, sock, "trust domain"},
+		"query":               {[]string{"spiffe://td/sa/x?y"}, sock, errPathSegment},
+		"fragment":            {[]string{"spiffe://td/sa/x#y"}, sock, errPathSegment},
+		"percent":             {[]string{"spiffe://td/sa/a%2Fb"}, sock, errPathSegment},
+		"space":               {[]string{"spiffe://td/sa/a b"}, sock, errPathSegment},
+		"dot dot":             {[]string{"spiffe://td/../x"}, sock, errPathSegment},
+		"no scheme":           {[]string{"corp.defakto.security/ns/x"}, sock, "must start with spiffe://"},
+		"https scheme":        {[]string{"https://corp.defakto.security/ns/x"}, sock, "must start with spiffe://"},
+		"only wildcard":       {[]string{"spiffe://*"}, sock, errLiteralPart},
+		"wildcard path":       {[]string{"spiffe://corp.defakto.security/*"}, sock, errLiteralPart},
+		"wildcard segments":   {[]string{"spiffe://*/*/*"}, sock, errLiteralPart},
+		"no trust domain":     {[]string{"spiffe:///ns/x"}, sock, "needs a trust domain"},
+		"bad entry among ok":  {[]string{valid[0], "spiffe://*"}, sock, errLiteralPart},
+		"trust domain only":   {[]string{"spiffe://corp.defakto.security"}, sock, errLiteralPart},
+		"only double star":    {[]string{"spiffe://*/**"}, sock, errLiteralPart},
+		"double star in td":   {[]string{"spiffe://**/sa/x"}, sock, "use *"},
+		"double star in seg":  {[]string{"spiffe://td/sa/a**b"}, sock, "whole segment"},
+		"triple star":         {[]string{"spiffe://td/sa/***"}, sock, "whole segment"},
+		"empty segment":       {[]string{"spiffe://td/sa//x"}, sock, "empty path segment"},
+		"trailing slash only": {[]string{"spiffe://corp.defakto.security/"}, sock, errLiteralPart},
+	}
+	for name, tc := range invalid {
+		t.Run("invalid "+name, func(t *testing.T) {
+			c := &TLSConfig{Spiffe: &SPIFFEConfig{SocketPath: tc.sock, PeerSpiffeIDs: tc.ids}}
+			err := ValidateTLSConfig(c)
+			assert.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+		})
+	}
+
+	t.Run("cannot combine with secrets or insecureSkipVerify", func(t *testing.T) {
+		spiffe := &SPIFFEConfig{SocketPath: sock, PeerSpiffeIDs: valid}
+		for name, c := range map[string]*TLSConfig{
+			"caCertSecret":       {Spiffe: spiffe, CACertSecret: &corev1.SecretKeySelector{}},
+			"clientCertSecret":   {Spiffe: spiffe, ClientCertSecret: &corev1.SecretKeySelector{}},
+			"clientKeySecret":    {Spiffe: spiffe, ClientKeySecret: &corev1.SecretKeySelector{}},
+			"insecureSkipVerify": {Spiffe: spiffe, InsecureSkipVerify: true},
+			"enabled":            {Spiffe: spiffe, Enabled: true},
+		} {
+			err := ValidateTLSConfig(c)
+			assert.Error(t, err, name)
+			assert.Contains(t, err.Error(), "cannot be combined", name)
+		}
+	})
+}

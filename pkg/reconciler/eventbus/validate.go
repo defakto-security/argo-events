@@ -48,8 +48,18 @@ func ValidateEventBus(eb *v1alpha1.EventBus) error {
 		if x.URL == "" {
 			return fmt.Errorf("\"spec.kafka.url\" is missing")
 		}
+		if x.TLS != nil && x.TLS.Spiffe != nil {
+			if err := v1alpha1.ValidateTLSConfig(x.TLS); err != nil {
+				return fmt.Errorf("invalid spec: \"spec.kafka.tls\" %w", err)
+			}
+		}
 	}
 	if x := eb.Spec.JetStreamExotic; x != nil {
+		if x.TLS != nil && x.TLS.Spiffe != nil {
+			if err := v1alpha1.ValidateTLSConfig(x.TLS); err != nil {
+				return fmt.Errorf("invalid spec: \"spec.jetstreamExotic.tls\" %w", err)
+			}
+		}
 		if x.URL == "" {
 			return fmt.Errorf("\"spec.jetstreamExotic.url\" is missing")
 		}
