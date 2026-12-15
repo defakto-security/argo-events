@@ -190,7 +190,7 @@ func TestClientTLSConfigHandshake(t *testing.T) {
 	}
 
 	t.Run("matching server", func(t *testing.T) {
-		require.NoError(t, dial(addr, cfg("spiffe://*/sa/kafka")))
+		require.NoError(t, dial(addr, cfg(patKafka)))
 		assert.Equal(t, "spiffe://td.test/sa/client", recvID(t, clientIDs))
 	})
 	t.Run("other server ID is refused", func(t *testing.T) {
@@ -202,7 +202,7 @@ func TestClientTLSConfigHandshake(t *testing.T) {
 		other := newTestCA(t)
 		badAddr, _ := serve(t, other, "spiffe://td.test/sa/kafka")
 		// The ID matches the pattern, but the chain is not in our bundle.
-		require.Error(t, dial(badAddr, cfg("spiffe://*/sa/kafka")))
+		require.Error(t, dial(badAddr, cfg(patKafka)))
 	})
 	t.Run("a trust domain wildcard does not skip chain verification", func(t *testing.T) {
 		other := newTestCA(t)
@@ -210,10 +210,10 @@ func TestClientTLSConfigHandshake(t *testing.T) {
 		require.Error(t, dial(badAddr, cfg("spiffe://*/**/sa/kafka")))
 	})
 	t.Run("session cache stays off so every handshake is authorized", func(t *testing.T) {
-		assert.Nil(t, cfg("spiffe://*/sa/kafka").ClientSessionCache)
+		assert.Nil(t, cfg(patKafka).ClientSessionCache)
 	})
 	t.Run("rotated SVID is used on the next connection", func(t *testing.T) {
-		c := cfg("spiffe://*/sa/kafka")
+		c := cfg(patKafka)
 		client.rotate(ca.svid(t, "spiffe://td.test/sa/client-rotated"))
 		require.NoError(t, dial(addr, c))
 		assert.Equal(t, "spiffe://td.test/sa/client-rotated", recvID(t, clientIDs))
@@ -243,7 +243,7 @@ func TestSourceIsSharedPerSocket(t *testing.T) {
 }
 
 func TestClientTLSConfigInvalid(t *testing.T) {
-	_, err := ClientTLSConfig(&aev1.SPIFFEConfig{SocketPath: "/s.sock"})
+	_, err := ClientTLSConfig(&aev1.SPIFFEConfig{SocketPath: testSock})
 	assert.Error(t, err)
 }
 
