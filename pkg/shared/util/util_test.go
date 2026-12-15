@@ -359,3 +359,17 @@ func TestGetTLSConfigSpiffeInvalid(t *testing.T) {
 	_, err := GetTLSConfig(&aev1.TLSConfig{Spiffe: &aev1.SPIFFEConfig{SocketPath: "/s.sock"}})
 	assert.ErrorContains(t, err, "needs at least one entry")
 }
+
+func TestGetTLSConfigSpiffeRejectsSiblingFields(t *testing.T) {
+	peers := []string{"spiffe://td/sa/x"}
+	for name, c := range map[string]*aev1.TLSConfig{
+		"insecureSkipVerify": {InsecureSkipVerify: true, Spiffe: &aev1.SPIFFEConfig{SocketPath: "/s.sock", PeerSpiffeIDs: peers}},
+		"enabled":            {Enabled: true, Spiffe: &aev1.SPIFFEConfig{SocketPath: "/s.sock", PeerSpiffeIDs: peers}},
+		"caCertSecret":       {CACertSecret: &corev1.SecretKeySelector{Key: "ca"}, Spiffe: &aev1.SPIFFEConfig{SocketPath: "/s.sock", PeerSpiffeIDs: peers}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := GetTLSConfig(c)
+			assert.ErrorContains(t, err, "spiffe cannot be combined with")
+		})
+	}
+}

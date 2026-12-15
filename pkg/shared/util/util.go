@@ -210,6 +210,10 @@ func GetTLSConfig(config *aev1.TLSConfig) (*tls.Config, error) {
 		return nil, fmt.Errorf("TLSConfig is nil")
 	}
 	if config.Spiffe != nil {
+		// Reject sibling fields that spiffe cannot be combined with.
+		if err := aev1.ValidateTLSConfig(config); err != nil {
+			return nil, err
+		}
 		return spiffe.ClientTLSConfig(config.Spiffe)
 	}
 

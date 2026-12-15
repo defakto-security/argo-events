@@ -38,6 +38,7 @@ type SPIFFEConfig struct {
 	// A trailing `/` is ignored. An entry with no wildcard is an exact match.
 	// The trust domain may use `*`. Only lower case letters, digits, `.`, `-` and `_` are allowed there.
 	// A `*` in the trust domain matches any characters, dots included, so `*.internal.tld` also matches `a.b.internal.tld`.
-	// It also accepts any federated trust domain that the Workload API holds a bundle for.
+	// With a `*` trust domain, an ID from any trust domain that the Workload API holds a bundle for,
+	// federated ones included, can match. The rest of the entry must still match.
 	PeerSpiffeIDs []string `json:"peerSpiffeIds" protobuf:"bytes,2,rep,name=peerSpiffeIds"`
 }
