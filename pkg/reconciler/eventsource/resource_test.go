@@ -359,3 +359,54 @@ func TestResourceReconcile(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildDeploymentSpiffeKafka(t *testing.T) {
+	const (
+		socketVolume = "spiffe-workload-api"
+		socketDir    = "/spiffe-workload-api"
+		csiDriver    = "csi.spiffe.io"
+		secretPrefix = "secret-"
+	)
+	csiReadOnly := true
+	es := fakeEmptyEventSource()
+	es.Spec.Template = &v1alpha1.Template{
+		Volumes: []corev1.Volume{{
+			Name: socketVolume,
+			VolumeSource: corev1.VolumeSource{
+				CSI: &corev1.CSIVolumeSource{Driver: csiDriver, ReadOnly: &csiReadOnly},
+			},
+		}},
+		Container: &v1alpha1.Container{
+			VolumeMounts: []corev1.VolumeMount{{Name: socketVolume, MountPath: socketDir, ReadOnly: true}},
+		},
+	}
+	bus := fakeEventBusKafka.DeepCopy()
+	bus.Spec.Kafka.TLS = &v1alpha1.TLSConfig{
+		Spiffe: &v1alpha1.SPIFFEConfig{
+			SocketPath:    socketDir + "/spire-agent.sock",
+			PeerSpiffeIDs: []string{"spiffe://*/**/ns/kafka/sa/corp-kafka/**"},
+		},
+	}
+
+	deployment, err := buildDeployment(&AdaptorArgs{Image: testImage, EventSource: es, Labels: testLabels}, bus)
+	assert.Nil(t, err)
+
+	for _, vol := range deployment.Spec.Template.Spec.Volumes {
+		assert.False(t, strings.HasPrefix(vol.Name, secretPrefix), "unexpected secret volume %s", vol.Name)
+	}
+	hasSocket := false
+	for _, vol := range deployment.Spec.Template.Spec.Volumes {
+		if vol.Name == socketVolume && vol.CSI != nil && vol.CSI.Driver == csiDriver {
+			hasSocket = true
+		}
+	}
+	assert.True(t, hasSocket, "the Workload API socket volume from spec.template must reach the pod")
+	hasMount := false
+	for _, m := range deployment.Spec.Template.Spec.Containers[0].VolumeMounts {
+		assert.False(t, strings.HasPrefix(m.Name, secretPrefix), "unexpected secret mount %s", m.Name)
+		if m.Name == socketVolume && m.MountPath == socketDir {
+			hasMount = true
+		}
+	}
+	assert.True(t, hasMount, "the Workload API socket mount from spec.template must reach the container")
+}
