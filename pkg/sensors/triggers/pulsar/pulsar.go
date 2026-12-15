@@ -86,6 +86,9 @@ func NewPulsarTrigger(sensor *v1alpha1.Sensor, trigger *v1alpha1.Trigger, pulsar
 		}
 
 		if pulsarTrigger.TLS != nil {
+			if pulsarTrigger.TLS.Spiffe != nil {
+				return nil, fmt.Errorf("tls.spiffe is not supported yet")
+			}
 			logger.Info("setting tls auth option...")
 			var clientCertPath, clientKeyPath string
 			switch {
