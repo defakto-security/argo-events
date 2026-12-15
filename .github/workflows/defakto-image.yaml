@@ -1,0 +1,79 @@
+name: defakto-image
+
+# Builds the Defakto fork image and pushes it to GHCR.
+# The image holds the single argo-events binary, which runs as the controller,
+# the EventSource pods and the Sensor pods.
+on:
+  push:
+    tags:
+      - "v*-defakto*"
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/defakto-security/argo-events-defakto
+
+jobs:
+  image:
+    name: Build and push linux/amd64 and linux/arm64
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Never run in the upstream repository.
+    if: github.repository == 'defakto-security/argo-events'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Registry login
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "VERSION=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "VERSION=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build binaries
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: make dist/argo-events-linux-amd64 dist/argo-events-linux-arm64
+
+      - name: Build and push image
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          docker buildx build \
+            --sbom=false --provenance=false \
+            --tag "$IMAGE:$VERSION" \
+            --target argo-events \
+            --platform linux/amd64,linux/arm64 \
+            --push .
+
+      - name: Print digest
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          echo "$IMAGE:$VERSION@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
