@@ -8,10 +8,12 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"errors"
 	"math/big"
 	"net"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -146,6 +148,17 @@ func serve(t *testing.T, ca *testCA, serverID string) (addr string, clientIDs <-
 	return l.Addr().String(), ids
 }
 
+func recvID(t *testing.T, ch <-chan string) string {
+	t.Helper()
+	select {
+	case id := <-ch:
+		return id
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not see a client ID")
+		return ""
+	}
+}
+
 func dial(addr string, cfg *tls.Config) error {
 	d := &net.Dialer{Timeout: 5 * time.Second}
 	c, err := tls.DialWithDialer(d, "tcp", addr, cfg)
@@ -178,18 +191,32 @@ func TestClientTLSConfigHandshake(t *testing.T) {
 
 	t.Run("matching server", func(t *testing.T) {
 		require.NoError(t, dial(addr, cfg("spiffe://*/sa/kafka")))
-		assert.Equal(t, "spiffe://td.test/sa/client", <-clientIDs)
+		assert.Equal(t, "spiffe://td.test/sa/client", recvID(t, clientIDs))
 	})
 	t.Run("other server ID is refused", func(t *testing.T) {
 		err := dial(addr, cfg("spiffe://*/sa/temporal"))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "unexpected peer SPIFFE ID")
 	})
+	t.Run("server signed by an untrusted CA is refused", func(t *testing.T) {
+		other := newTestCA(t)
+		badAddr, _ := serve(t, other, "spiffe://td.test/sa/kafka")
+		// The ID matches the pattern, but the chain is not in our bundle.
+		require.Error(t, dial(badAddr, cfg("spiffe://*/sa/kafka")))
+	})
+	t.Run("a trust domain wildcard does not skip chain verification", func(t *testing.T) {
+		other := newTestCA(t)
+		badAddr, _ := serve(t, other, "spiffe://evil.test/sa/kafka")
+		require.Error(t, dial(badAddr, cfg("spiffe://*/**/sa/kafka")))
+	})
+	t.Run("session cache stays off so every handshake is authorized", func(t *testing.T) {
+		assert.Nil(t, cfg("spiffe://*/sa/kafka").ClientSessionCache)
+	})
 	t.Run("rotated SVID is used on the next connection", func(t *testing.T) {
 		c := cfg("spiffe://*/sa/kafka")
 		client.rotate(ca.svid(t, "spiffe://td.test/sa/client-rotated"))
 		require.NoError(t, dial(addr, c))
-		assert.Equal(t, "spiffe://td.test/sa/client-rotated", <-clientIDs)
+		assert.Equal(t, "spiffe://td.test/sa/client-rotated", recvID(t, clientIDs))
 	})
 }
 
@@ -218,4 +245,87 @@ func TestSourceIsSharedPerSocket(t *testing.T) {
 func TestClientTLSConfigInvalid(t *testing.T) {
 	_, err := ClientTLSConfig(&aev1.SPIFFEConfig{SocketPath: "/s.sock"})
 	assert.Error(t, err)
+}
+
+func TestSourceFailureIsNotCached(t *testing.T) {
+	const sock = "/retry.sock"
+	orig := newSource
+	t.Cleanup(func() {
+		newSource = orig
+		sourcesMu.Lock()
+		delete(sources, sock)
+		sourcesMu.Unlock()
+	})
+	calls := 0
+	newSource = func(context.Context, string) (x509Source, error) {
+		calls++
+		if calls == 1 {
+			return nil, errors.New("agent not ready")
+		}
+		return &fakeSource{}, nil
+	}
+	_, err := sourceFor(sock)
+	require.ErrorContains(t, err, "agent not ready")
+	_, err = sourceFor(sock)
+	require.NoError(t, err)
+	assert.Equal(t, 2, calls)
+}
+
+func TestSlowSocketDoesNotBlockOthers(t *testing.T) {
+	const slow, fast = "/slow.sock", "/fast.sock"
+	orig := newSource
+	t.Cleanup(func() {
+		newSource = orig
+		sourcesMu.Lock()
+		delete(sources, slow)
+		delete(sources, fast)
+		sourcesMu.Unlock()
+	})
+	release := make(chan struct{})
+	started := make(chan struct{})
+	newSource = func(_ context.Context, path string) (x509Source, error) {
+		if path == slow {
+			close(started)
+			<-release
+		}
+		return &fakeSource{}, nil
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := sourceFor(slow)
+		done <- err
+	}()
+	<-started
+	_, err := sourceFor(fast)
+	require.NoError(t, err, "a second socket must not wait for the slow one")
+	close(release)
+	require.NoError(t, <-done)
+}
+
+func TestSourceForConcurrentCallsShareOneSource(t *testing.T) {
+	const sock = "/concurrent.sock"
+	orig := newSource
+	t.Cleanup(func() {
+		newSource = orig
+		sourcesMu.Lock()
+		delete(sources, sock)
+		sourcesMu.Unlock()
+	})
+	var calls atomic.Int32
+	newSource = func(context.Context, string) (x509Source, error) {
+		calls.Add(1)
+		time.Sleep(20 * time.Millisecond)
+		return &fakeSource{}, nil
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := sourceFor(sock)
+			assert.NoError(t, err)
+		}()
+	}
+	wg.Wait()
+	assert.Equal(t, int32(1), calls.Load())
 }

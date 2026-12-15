@@ -7140,7 +7140,7 @@ func schema_pkg_apis_events_v1alpha1_SPIFFEConfig(ref common.ReferenceCallback) 
 					},
 					"peerSpiffeIds": {
 						SchemaProps: spec.SchemaProps{
-							Description: "PeerSpiffeIDs lists the SPIFFE IDs we accept on the other side of the connection. Used on a client connection, it validates the target server. Used on a server connection, it validates the inbound caller. Peer passes if it matches any entry. In an entry, `*` matches any characters inside one path segment, never `/`. A segment that is exactly `**` matches zero or more whole segments. A trailing `/` is ignored. An entry with no wildcard is an exact match. The trust domain may use `*`. Only lower case letters, digits, `.`, `-` and `_` are allowed there.",
+							Description: "PeerSpiffeIDs lists the SPIFFE IDs we accept on the other side of the connection. Used on a client connection, it validates the target server. Used on a server connection, it validates the inbound caller. Peer passes if it matches any entry. In an entry, `*` matches any characters inside one path segment, never `/`. A segment that is exactly `**` matches zero or more whole segments. A trailing `/` is ignored. An entry with no wildcard is an exact match. The trust domain may use `*`. Only lower case letters, digits, `.`, `-` and `_` are allowed there. A `*` in the trust domain also accepts any federated trust domain that the Workload API holds a bundle for.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{

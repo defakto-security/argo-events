@@ -1,7 +1,9 @@
 package spiffe
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/spiffe/go-spiffe/v2/spiffeid"
 	"github.com/stretchr/testify/assert"
@@ -39,6 +41,11 @@ func TestMatcher(t *testing.T) {
 		{"double star at end matches rest", "spiffe://d/sa/foo/**", "spiffe://d/sa/foo/a/b", true},
 		{"example corp", "spiffe://*/**/ns/temporal/sa/temporal-server/**", "spiffe://shadow.defakto.security/corp-eks-01/ns/temporal/sa/temporal-server/component/frontend-tls", true},
 		{"example other namespace", "spiffe://*/**/ns/temporal/sa/temporal-server/**", "spiffe://corp.defakto.security/corp-eks-01/ns/build-actions/sa/build-actions", false},
+		{"two double stars", "spiffe://d/**/a/**/b", "spiffe://d/x/a/y/a/z/b", true},
+		{"two double stars miss", "spiffe://d/**/a/**/b", "spiffe://d/x/a/y/z", false},
+		{"double star next to star", "spiffe://d/**/*-x", "spiffe://d/a/b/c-x", true},
+		{"double star next to star miss", "spiffe://d/**/*-x", "spiffe://d/a/b/c-y", false},
+		{"path is case sensitive", "spiffe://d/sa/Foo", "spiffe://d/sa/foo", false},
 		{"no path", "spiffe://td/sa/foo", "spiffe://td", false},
 	}
 	for _, tt := range tests {
@@ -70,4 +77,16 @@ func TestAuthorizer(t *testing.T) {
 	az := m.Authorizer()
 	assert.NoError(t, az(spiffeid.RequireFromString("spiffe://td/sa/ok"), nil))
 	assert.Error(t, az(spiffeid.RequireFromString("spiffe://td/sa/no"), nil))
+}
+
+func TestMatcherManyDoubleStarsIsFast(t *testing.T) {
+	m, err := NewMatcher(&aev1.SPIFFEConfig{
+		SocketPath:    "/s.sock",
+		PeerSpiffeIDs: []string{"spiffe://d/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/b"},
+	})
+	require.NoError(t, err)
+	id := "spiffe://d/" + strings.Repeat("a/", 60) + "c"
+	start := time.Now()
+	assert.False(t, m.Match(spiffeid.RequireFromString(id)))
+	assert.Less(t, time.Since(start), time.Second)
 }

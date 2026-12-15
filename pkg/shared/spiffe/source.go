@@ -25,9 +25,16 @@ type x509Source interface {
 	x509bundle.Source
 }
 
+// entry is the cached source for one socket path. Its own lock covers the
+// wait for the first SVID, so a slow socket does not block other sockets.
+type entry struct {
+	mu  sync.Mutex
+	src x509Source
+}
+
 var (
 	sourcesMu sync.Mutex
-	sources   = map[string]x509Source{}
+	sources   = map[string]*entry{}
 
 	// newSource opens a source on a Workload API socket. Tests replace it.
 	newSource = func(ctx context.Context, socketPath string) (x509Source, error) {
@@ -37,12 +44,24 @@ var (
 )
 
 // sourceFor returns the one source for a socket path in this process. It
-// opens the source on first use.
+// opens the source on first use. A failure is not cached, so the next call
+// tries again.
+//
+// The timeout only bounds the wait for the first SVID. The source keeps
+// updating after the context ends, so rotation is not affected.
 func sourceFor(socketPath string) (x509Source, error) {
 	sourcesMu.Lock()
-	defer sourcesMu.Unlock()
-	if s, ok := sources[socketPath]; ok {
-		return s, nil
+	e, ok := sources[socketPath]
+	if !ok {
+		e = &entry{}
+		sources[socketPath] = e
+	}
+	sourcesMu.Unlock()
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.src != nil {
+		return e.src, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), sourceTimeout)
 	defer cancel()
@@ -50,7 +69,7 @@ func sourceFor(socketPath string) (x509Source, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to open the SPIFFE Workload API at %s: %w", socketPath, err)
 	}
-	sources[socketPath] = s
+	e.src = s
 	return s, nil
 }
 

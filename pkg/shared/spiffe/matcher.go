@@ -74,24 +74,25 @@ func split(path string) []string {
 }
 
 // matchSegments matches ID segments against pattern segments. A pattern
-// segment of "**" matches zero or more whole segments.
+// segment of "**" matches zero or more whole segments. It fills a table
+// bottom up, so repeated "**" cannot make the match slow.
 func matchSegments(pat, segs []string) bool {
-	for len(pat) > 0 {
-		if pat[0] == anyPath {
-			rest := pat[1:]
-			for i := 0; i <= len(segs); i++ {
-				if matchSegments(rest, segs[i:]) {
-					return true
-				}
-			}
-			return false
-		}
-		if len(segs) == 0 || !matchGlob(pat[0], segs[0]) {
-			return false
-		}
-		pat, segs = pat[1:], segs[1:]
+	// ok[i][j] is true when pat[i:] matches segs[j:].
+	ok := make([][]bool, len(pat)+1)
+	for i := range ok {
+		ok[i] = make([]bool, len(segs)+1)
 	}
-	return len(segs) == 0
+	ok[len(pat)][len(segs)] = true
+	for i := len(pat) - 1; i >= 0; i-- {
+		for j := len(segs); j >= 0; j-- {
+			if pat[i] == anyPath {
+				ok[i][j] = ok[i+1][j] || (j < len(segs) && ok[i][j+1])
+				continue
+			}
+			ok[i][j] = j < len(segs) && matchGlob(pat[i], segs[j]) && ok[i+1][j+1]
+		}
+	}
+	return ok[0][0]
 }
 
 // matchGlob matches s against p, where "*" matches any run of characters.
