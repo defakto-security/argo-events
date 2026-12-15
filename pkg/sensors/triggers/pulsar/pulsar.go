@@ -45,6 +45,10 @@ type PulsarTrigger struct {
 func NewPulsarTrigger(sensor *v1alpha1.Sensor, trigger *v1alpha1.Trigger, pulsarProducers sharedutil.StringKeyedMap[pulsar.Producer], logger *zap.SugaredLogger) (*PulsarTrigger, error) {
 	pulsarTrigger := trigger.Template.Pulsar
 
+	if pulsarTrigger.TLS != nil && pulsarTrigger.TLS.Spiffe != nil {
+		return nil, fmt.Errorf("tls.spiffe is not supported yet")
+	}
+
 	producer, ok := pulsarProducers.Load(trigger.Template.Name)
 	if !ok {
 		var err error

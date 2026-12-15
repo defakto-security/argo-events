@@ -120,6 +120,9 @@ func (el *EventListener) StartListening(ctx context.Context, dispatch func([]byt
 	}
 
 	if pulsarEventSource.TLS != nil {
+		if pulsarEventSource.TLS.Spiffe != nil {
+			return fmt.Errorf("tls.spiffe is not supported yet")
+		}
 		log.Info("setting tls auth option...")
 		var clientCertPath, clientKeyPath string
 		switch {

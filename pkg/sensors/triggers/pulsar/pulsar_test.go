@@ -23,6 +23,7 @@ import (
 	"github.com/apache/pulsar-client-go/pulsar"
 	cloudevents "github.com/cloudevents/sdk-go/v2"
 	"github.com/stretchr/testify/assert"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/argoproj/argo-events/pkg/apis/events/v1alpha1"
@@ -213,4 +214,24 @@ func TestPulsarTrigger_Execute(t *testing.T) {
 	result, err := trigger.Execute(context.TODO(), testEvents, trigger.Trigger.Template.Pulsar)
 	assert.Nil(t, err)
 	assert.Nil(t, result)
+}
+
+func TestNewPulsarTriggerRejectsSpiffe(t *testing.T) {
+	trigger := sensorObj.Spec.Triggers[0].DeepCopy()
+	trigger.Template.Pulsar.TLS = &v1alpha1.TLSConfig{
+		ClientCertSecret: &corev1.SecretKeySelector{Key: "cert"},
+		ClientKeySecret:  &corev1.SecretKeySelector{Key: "key"},
+		Spiffe: &v1alpha1.SPIFFEConfig{
+			SocketPath:    "/spiffe-workload-api/spire-agent.sock",
+			PeerSpiffeIDs: []string{"spiffe://td/sa/pulsar"},
+		},
+	}
+	_, err := NewPulsarTrigger(sensorObj.DeepCopy(), trigger, sharedutil.NewStringKeyedMap[pulsar.Producer](), logging.NewArgoEventsLogger())
+	assert.ErrorContains(t, err, "tls.spiffe is not supported yet")
+
+	// Also rejected when a producer is already cached.
+	producers := sharedutil.NewStringKeyedMap[pulsar.Producer]()
+	producers.Store(trigger.Template.Name, &mockPulsarProducer{topic: testTopic, name: testProducer})
+	_, err = NewPulsarTrigger(sensorObj.DeepCopy(), trigger, producers, logging.NewArgoEventsLogger())
+	assert.ErrorContains(t, err, "tls.spiffe is not supported yet")
 }
