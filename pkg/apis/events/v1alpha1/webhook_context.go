@@ -35,6 +35,12 @@ type WebhookContext struct {
 	// BasicAuth holds the username and password secret selectors for basic authentication
 	// +optional
 	BasicAuth *BasicAuth `json:"basicAuth,omitempty" protobuf:"bytes,10,opt,name=basicAuth"`
+	// TLS configures the server to use a SPIFFE identity. The server presents its SVID,
+	// requires a client certificate, and only accepts callers that match spiffe.peerSpiffeIds.
+	// It cannot be combined with serverCertSecret or serverKeySecret.
+	// Only the spiffe field is supported here.
+	// +optional
+	TLS *TLSConfig `json:"tls,omitempty" protobuf:"bytes,11,opt,name=tls"`
 }
 
 func (wc *WebhookContext) GetMaxPayloadSize() int64 {

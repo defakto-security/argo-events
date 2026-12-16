@@ -30,6 +30,7 @@ import (
 	eventsourcecommon "github.com/argoproj/argo-events/pkg/eventsources/common"
 	metrics "github.com/argoproj/argo-events/pkg/metrics"
 	"github.com/argoproj/argo-events/pkg/shared/logging"
+	"github.com/argoproj/argo-events/pkg/shared/spiffe"
 	sharedutil "github.com/argoproj/argo-events/pkg/shared/util"
 )
 
@@ -114,6 +115,18 @@ func startServer(router Router, controller *Controller) {
 		// start http server
 		go func() {
 			switch {
+			case route.Context.TLS != nil && route.Context.TLS.Spiffe != nil:
+				tlsConfig, err := spiffe.ServerTLSConfig(route.Context.TLS.Spiffe)
+				if err != nil {
+					route.Logger.Errorw("failed to build the SPIFFE TLS config", "error", err)
+					return
+				}
+				server.TLSConfig = tlsConfig
+				// The certificate comes from the SVID, so the file names are empty.
+				err = server.ListenAndServeTLS("", "")
+				if err != nil {
+					route.Logger.With("port", route.Context.Port).Errorw("failed to listen and serve with SPIFFE TLS", zap.Error(err))
+				}
 			case route.Context.ServerCertSecret != nil && route.Context.ServerKeySecret != nil:
 				certPath, err := sharedutil.GetSecretVolumePath(route.Context.ServerCertSecret)
 				if err != nil {

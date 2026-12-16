@@ -48,6 +48,17 @@ func ValidateWebhookContext(context *aev1.WebhookContext) error {
 			return fmt.Errorf("invalid basicAuth config, %w", err)
 		}
 	}
+	if context.TLS != nil {
+		if context.TLS.Spiffe == nil {
+			return fmt.Errorf("tls on a webhook only supports spiffe, use serverCertSecret and serverKeySecret for certificate files")
+		}
+		if context.ServerCertSecret != nil || context.ServerKeySecret != nil {
+			return fmt.Errorf("tls.spiffe cannot be combined with serverCertSecret or serverKeySecret")
+		}
+		if err := aev1.ValidateTLSConfig(context.TLS); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

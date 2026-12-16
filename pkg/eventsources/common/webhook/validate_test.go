@@ -62,3 +62,38 @@ func TestValidateWebhookContextBasicAuth(t *testing.T) {
 		assert.Error(t, ValidateWebhookContext(context))
 	})
 }
+
+func TestValidateWebhookContextTLS(t *testing.T) {
+	sel := &corev1.SecretKeySelector{Key: "k"}
+	spiffeTLS := func() *aev1.TLSConfig {
+		return &aev1.TLSConfig{Spiffe: &aev1.SPIFFEConfig{
+			SocketPath:    "/spiffe-workload-api/spire-agent.sock",
+			PeerSpiffeIDs: []string{"spiffe://*/sa/nginx-*"},
+		}}
+	}
+	base := func(tls *aev1.TLSConfig) *aev1.WebhookContext {
+		return &aev1.WebhookContext{Endpoint: testEndpoint, Port: "12000", TLS: tls}
+	}
+
+	t.Run("spiffe only", func(t *testing.T) {
+		assert.NoError(t, ValidateWebhookContext(base(spiffeTLS())))
+	})
+	t.Run("spiffe with serverCertSecret", func(t *testing.T) {
+		c := base(spiffeTLS())
+		c.ServerCertSecret = sel
+		assert.Error(t, ValidateWebhookContext(c))
+	})
+	t.Run("spiffe with serverKeySecret", func(t *testing.T) {
+		c := base(spiffeTLS())
+		c.ServerKeySecret = sel
+		assert.Error(t, ValidateWebhookContext(c))
+	})
+	t.Run("tls without spiffe", func(t *testing.T) {
+		assert.Error(t, ValidateWebhookContext(base(&aev1.TLSConfig{Enabled: true})))
+	})
+	t.Run("empty peerSpiffeIds", func(t *testing.T) {
+		tls := spiffeTLS()
+		tls.Spiffe.PeerSpiffeIDs = nil
+		assert.Error(t, ValidateWebhookContext(base(tls)))
+	})
+}

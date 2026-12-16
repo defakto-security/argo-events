@@ -78,10 +78,34 @@ it.
 every `tls` block that goes through the shared TLS setup, such as the Kafka and
 JetStream EventBus and the HTTP trigger.
 
-It does not work yet for:
+On a webhook EventSource, the same field checks the caller. See
+[Webhook servers](#webhook-servers).
 
-- The Pulsar event source and trigger. They reject `spiffe`.
-- Webhook EventSource servers that check their callers.
+It does not work yet for the Pulsar event source and trigger. They reject
+`spiffe`.
+
+## Webhook servers
+
+A webhook EventSource can require a SPIFFE caller. Set `tls.spiffe` on the
+webhook. The server presents its SVID, requires a client certificate, and
+refuses a caller whose ID is not in `peerSpiffeIds`.
+
+```yaml
+webhook:
+  example:
+    port: "12000"
+    endpoint: /example
+    method: POST
+    tls:
+      spiffe:
+        socketPath: /spiffe-workload-api/spire-agent.sock
+        peerSpiffeIds:
+          - spiffe://*/**/ns/gateway-system/sa/nginx-*
+```
+
+On a webhook, `tls` only supports `spiffe`, and `spiffe` cannot be combined
+with `serverCertSecret` or `serverKeySecret`. Several webhooks can share one
+port. The first one that starts sets the TLS rules for that port.
 
 ## Example
 
@@ -92,4 +116,5 @@ See `examples/eventbus/kafka-spiffe.yaml` in the repository.
 - A SPIFFE Workload API socket reachable from the pod.
 - An Argo Events image that includes SPIFFE support, for the controller, the
   EventSource pods and the Sensor pods. An older image ignores `spiffe` and
-  connects without a client certificate.
+  connects without a client certificate. An older EventSource image ignores
+  `tls` on a webhook and serves plain HTTP.
