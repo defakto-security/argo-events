@@ -57,6 +57,16 @@ tls:
     key: client-key-key
 ```
 
+To use SPIFFE SVIDs instead of Secrets, set `spiffe`. See [SPIFFE](../spiffe.md).
+
+```
+tls:
+  spiffe:
+    socketPath: /spiffe-workload-api/spire-agent.sock
+    peerSpiffeIds:
+      - spiffe://*/**/ns/kafka/sa/corp-kafka/**
+```
+
 ### sasl
 
 Enables SASL authentication on the kafka connection.

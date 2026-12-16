@@ -1,0 +1,38 @@
+# A Kafka EventBus that uses SPIFFE SVIDs instead of TLS Secrets.
+# See docs/spiffe.md.
+apiVersion: argoproj.io/v1alpha1
+kind: EventBus
+metadata:
+  name: default
+spec:
+  kafka:
+    url: kafka.kafka.svc:9093
+    tls:
+      spiffe:
+        socketPath: /spiffe-workload-api/spire-agent.sock
+        peerSpiffeIds:
+          - spiffe://*/**/ns/kafka/sa/corp-kafka/**
+---
+# EventSource and Sensor pods need the Workload API socket. Add it with
+# spec.template on each of them.
+apiVersion: argoproj.io/v1alpha1
+kind: EventSource
+metadata:
+  name: webhook
+spec:
+  template:
+    volumes:
+      - name: spiffe-workload-api
+        csi:
+          driver: csi.spiffe.io
+          readOnly: true
+    container:
+      volumeMounts:
+        - name: spiffe-workload-api
+          mountPath: /spiffe-workload-api
+          readOnly: true
+  webhook:
+    example:
+      port: "12000"
+      endpoint: /example
+      method: POST
