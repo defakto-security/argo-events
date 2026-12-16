@@ -19,8 +19,10 @@ package webhook
 import (
 	"context"
 	"crypto/subtle"
+	"crypto/tls"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/gorilla/mux"
@@ -78,7 +80,7 @@ func ProcessRouteStatus(ctrl *Controller) {
 		select {
 		case router := <-ctrl.RouteActivateChan:
 			// start server if it has not been started on this port
-			startServer(router, ctrl)
+			router.GetRoute().StartErr = startServer(router, ctrl)
 			// to allow route process incoming requests
 			router.GetRoute().StartCh <- struct{}{}
 
@@ -98,11 +100,50 @@ func parseBearerAuthorization(authHeader string) (string, bool) {
 	return parts[1], true
 }
 
-// starts a http server
-func startServer(router Router, controller *Controller) {
+// serverTLSConfig builds the SPIFFE TLS config of a server. Tests replace it.
+var serverTLSConfig = spiffe.ServerTLSConfig
+
+// spiffeSignature identifies the SPIFFE caller rules of a route. It is empty
+// for a route that does not use spiffe.
+func spiffeSignature(c *v1alpha1.WebhookContext) string {
+	if c.TLS == nil || c.TLS.Spiffe == nil {
+		return ""
+	}
+	ids := append([]string(nil), c.TLS.Spiffe.PeerSpiffeIDs...)
+	sort.Strings(ids)
+	return c.TLS.Spiffe.SocketPath + "\n" + strings.Join(ids, "\n")
+}
+
+// starts a http server. It returns an error, and registers nothing, when the
+// route cannot be served safely.
+func startServer(router Router, controller *Controller) error {
+	route := router.GetRoute()
+	sig := spiffeSignature(route.Context)
+
+	// The SPIFFE TLS config is built before the port is claimed, so a failure
+	// does not leave a port that is marked active with nothing listening.
+	var spiffeTLS *tls.Config
+	if sig != "" {
+		var err error
+		spiffeTLS, err = serverTLSConfig(route.Context.TLS.Spiffe)
+		if err != nil {
+			return fmt.Errorf("failed to build the SPIFFE TLS config for port %s: %w", route.Context.Port, err)
+		}
+	}
+
 	// start a http server only if no other configuration previously started the server on given port
 	Lock.Lock()
-	route := router.GetRoute()
+	defer Lock.Unlock()
+	if controller.ServerSpiffeSignatures == nil {
+		controller.ServerSpiffeSignatures = map[string]string{}
+	}
+	// One server answers every route on a port, so all routes on it must use the
+	// same SPIFFE rules. A route must never be served with weaker rules than it asks for.
+	if _, ok := controller.ActiveServerHandlers[route.Context.Port]; ok {
+		if got := controller.ServerSpiffeSignatures[route.Context.Port]; got != sig {
+			return fmt.Errorf("port %s is already served with different tls.spiffe settings, all webhooks on one port must use the same tls.spiffe or none", route.Context.Port)
+		}
+	}
 	if _, ok := controller.ActiveServerHandlers[route.Context.Port]; !ok {
 		handler := mux.NewRouter()
 		server := &http.Server{
@@ -111,19 +152,15 @@ func startServer(router Router, controller *Controller) {
 		}
 
 		controller.ActiveServerHandlers[route.Context.Port] = handler
+		controller.ServerSpiffeSignatures[route.Context.Port] = sig
 
 		// start http server
 		go func() {
 			switch {
-			case route.Context.TLS != nil && route.Context.TLS.Spiffe != nil:
-				tlsConfig, err := spiffe.ServerTLSConfig(route.Context.TLS.Spiffe)
-				if err != nil {
-					route.Logger.Errorw("failed to build the SPIFFE TLS config", "error", err)
-					return
-				}
-				server.TLSConfig = tlsConfig
+			case spiffeTLS != nil:
+				server.TLSConfig = spiffeTLS
 				// The certificate comes from the SVID, so the file names are empty.
-				err = server.ListenAndServeTLS("", "")
+				err := server.ListenAndServeTLS("", "")
 				if err != nil {
 					route.Logger.With("port", route.Context.Port).Errorw("failed to listen and serve with SPIFFE TLS", zap.Error(err))
 				}
@@ -218,11 +255,11 @@ func startServer(router Router, controller *Controller) {
 		})
 	}
 
-	Lock.Unlock()
+	return nil
 }
 
 // activateRoute activates a route to process incoming requests
-func activateRoute(router Router, controller *Controller) {
+func activateRoute(router Router, controller *Controller) error {
 	route := router.GetRoute()
 	// change status of route as a active route
 	controller.RouteActivateChan <- router
@@ -232,8 +269,13 @@ func activateRoute(router Router, controller *Controller) {
 	// start a http server before marking the route as ready
 	<-route.StartCh
 
+	if route.StartErr != nil {
+		return route.StartErr
+	}
+
 	route.Active = true
 	route.Logger.With(logging.LabelPort, route.Context.Port, logging.LabelEndpoint, route.Context.Endpoint).Info("route is activated")
+	return nil
 }
 
 // manageRouteChannels consumes data from route's data channel and stops the processing when the event source is stopped/removed
@@ -286,7 +328,10 @@ func ManageRoute(ctx context.Context, router Router, controller *Controller, dis
 	}()
 
 	logger.Info("activating the route...")
-	activateRoute(router, controller)
+	if err := activateRoute(router, controller); err != nil {
+		logger.Errorw("failed to activate the route", zap.Error(err))
+		return err
+	}
 
 	logger.Info("running operations post route activation...")
 	if err := router.PostActivate(); err != nil {

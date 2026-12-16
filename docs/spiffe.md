@@ -104,8 +104,14 @@ webhook:
 ```
 
 On a webhook, `tls` only supports `spiffe`, and `spiffe` cannot be combined
-with `serverCertSecret` or `serverKeySecret`. Several webhooks can share one
-port. The first one that starts sets the TLS rules for that port.
+with `serverCertSecret` or `serverKeySecret`.
+
+Webhooks on one port share one server. If any of them sets `tls.spiffe`, all
+of them must set the same `socketPath` and `peerSpiffeIds`. A webhook with
+different rules is refused and the EventSource fails to start.
+
+If the Workload API is not reachable when the EventSource starts, the
+EventSource fails to start. It does not fall back to plain HTTP.
 
 ## Example
 

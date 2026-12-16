@@ -70,6 +70,11 @@ func validateRoute(r *Route) error {
 	if r.Context == nil {
 		return fmt.Errorf("webhook can't be nil")
 	}
+	if r.Context.TLS != nil {
+		if err := ValidateWebhookContext(r.Context); err != nil {
+			return err
+		}
+	}
 	if r.StartCh == nil {
 		return fmt.Errorf("start channel can't be nil")
 	}
