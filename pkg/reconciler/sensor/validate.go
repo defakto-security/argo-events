@@ -160,6 +160,9 @@ func validateTriggerTemplate(template *v1alpha1.TriggerTemplate) error {
 			return fmt.Errorf("template %s is invalid, %w", template.Name, err)
 		}
 	}
+	if template.Pulsar != nil && template.Pulsar.TLS != nil && template.Pulsar.TLS.Spiffe != nil {
+		return fmt.Errorf("template %s is invalid, tls.spiffe is not supported for the pulsar trigger yet", template.Name)
+	}
 	if template.Slack != nil {
 		if err := validateSlackTrigger(template.Slack); err != nil {
 			return fmt.Errorf("template %s is invalid, %w", template.Name, err)
@@ -239,6 +242,11 @@ func validateHTTPTrigger(trigger *v1alpha1.HTTPTrigger) error {
 	}
 	if trigger.URL == "" {
 		return fmt.Errorf("server URL is not specified")
+	}
+	if trigger.TLS != nil {
+		if err := v1alpha1.ValidateTLSConfig(trigger.TLS); err != nil {
+			return err
+		}
 	}
 	if trigger.Method != "" {
 		switch trigger.Method {
@@ -339,6 +347,11 @@ func validateKafkaTrigger(trigger *v1alpha1.KafkaTrigger) error {
 	if trigger.URL == "" {
 		return fmt.Errorf("broker url must not be empty")
 	}
+	if trigger.TLS != nil {
+		if err := v1alpha1.ValidateTLSConfig(trigger.TLS); err != nil {
+			return err
+		}
+	}
 	if trigger.Payload == nil {
 		return fmt.Errorf("payload must not be empty")
 	}
@@ -365,6 +378,11 @@ func validateNATSTrigger(trigger *v1alpha1.NATSTrigger) error {
 	}
 	if trigger.Subject == "" {
 		return fmt.Errorf("nats subject can't be empty")
+	}
+	if trigger.TLS != nil {
+		if err := v1alpha1.ValidateTLSConfig(trigger.TLS); err != nil {
+			return err
+		}
 	}
 	if trigger.Payload == nil {
 		return fmt.Errorf("payload can't be nil")
