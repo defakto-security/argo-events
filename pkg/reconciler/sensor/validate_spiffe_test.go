@@ -65,6 +65,18 @@ func TestValidateTriggerTLSSpiffe(t *testing.T) {
 	}
 }
 
+// Without spiffe, tls blocks keep the acceptance they had before. The shared
+// TLS setup allows enabled with only one half of the client key pair.
+func TestValidateTriggerTLSWithoutSpiffeIsUnchanged(t *testing.T) {
+	tls := &v1alpha1.TLSConfig{Enabled: true, ClientKeySecret: &corev1.SecretKeySelector{}}
+	tpl := &v1alpha1.TriggerTemplate{Name: spiffeTestName, HTTP: &v1alpha1.HTTPTrigger{URL: "https://t.example", TLS: tls}}
+	require.NoError(t, validateTriggerTemplate(tpl))
+	tpl = &v1alpha1.TriggerTemplate{Name: spiffeTestName, Kafka: &v1alpha1.KafkaTrigger{URL: "k:9093", Topic: "t", Payload: payload(), TLS: tls}}
+	require.NoError(t, validateTriggerTemplate(tpl))
+	tpl = &v1alpha1.TriggerTemplate{Name: spiffeTestName, NATS: &v1alpha1.NATSTrigger{URL: "n:4222", Subject: "s", Payload: payload(), TLS: tls}}
+	require.NoError(t, validateTriggerTemplate(tpl))
+}
+
 func TestValidateTriggerPulsarRejectsSpiffe(t *testing.T) {
 	tpl := &v1alpha1.TriggerTemplate{Name: spiffeTestName, Pulsar: &v1alpha1.PulsarTrigger{TLS: spiffeTLS()}}
 	err := validateTriggerTemplate(tpl)
