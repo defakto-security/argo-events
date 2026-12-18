@@ -14,7 +14,11 @@ import (
 	aev1 "github.com/argoproj/argo-events/pkg/apis/events/v1alpha1"
 )
 
-const testPort = "12999"
+const (
+	testPort = "12999"
+	nameOne  = "one"
+	nameTwo  = "two"
+)
 
 type fakeRouter struct{ route *Route }
 
@@ -114,9 +118,9 @@ func TestValidateSharedPorts(t *testing.T) {
 		return c
 	}
 	a, b := "spiffe://*/sa/a", "spiffe://*/sa/b"
-	assert.NoError(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{"one": ctx("1", a), "two": ctx("1", a)}))
-	assert.NoError(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{"one": ctx("1", a), "two": ctx("2", b)}))
-	assert.NoError(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{"one": ctx("1"), "two": ctx("1")}))
-	assert.Error(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{"one": ctx("1", a), "two": ctx("1", b)}))
-	assert.Error(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{"one": ctx("1", a), "two": ctx("1")}))
+	assert.NoError(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{nameOne: ctx("1", a), nameTwo: ctx("1", a)}))
+	assert.NoError(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{nameOne: ctx("1", a), nameTwo: ctx("2", b)}))
+	assert.NoError(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{nameOne: ctx("1"), nameTwo: ctx("1")}))
+	assert.Error(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{nameOne: ctx("1", a), nameTwo: ctx("1", b)}))
+	assert.Error(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{nameOne: ctx("1", a), nameTwo: ctx("1")}))
 }
