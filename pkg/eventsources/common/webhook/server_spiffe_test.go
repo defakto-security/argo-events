@@ -104,3 +104,19 @@ func TestValidateRouteChecksTLS(t *testing.T) {
 	r.EventSourceName, r.EventName = "es", "ev"
 	assert.Error(t, validateRoute(r))
 }
+
+func TestValidateSharedPorts(t *testing.T) {
+	ctx := func(port string, ids ...string) *aev1.WebhookContext {
+		c := &aev1.WebhookContext{Endpoint: "/x", Port: port}
+		if len(ids) > 0 {
+			c.TLS = &aev1.TLSConfig{Spiffe: &aev1.SPIFFEConfig{SocketPath: "/s.sock", PeerSpiffeIDs: ids}}
+		}
+		return c
+	}
+	a, b := "spiffe://*/sa/a", "spiffe://*/sa/b"
+	assert.NoError(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{"one": ctx("1", a), "two": ctx("1", a)}))
+	assert.NoError(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{"one": ctx("1", a), "two": ctx("2", b)}))
+	assert.NoError(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{"one": ctx("1"), "two": ctx("1")}))
+	assert.Error(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{"one": ctx("1", a), "two": ctx("1", b)}))
+	assert.Error(t, ValidateSharedPorts(map[string]*aev1.WebhookContext{"one": ctx("1", a), "two": ctx("1")}))
+}

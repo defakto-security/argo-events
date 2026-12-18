@@ -114,6 +114,16 @@ The `/health` path is served on the same port, so it needs a valid client
 certificate too. A plain HTTP health check from a load balancer or probe will
 fail. Use a TCP check, or a check that presents an allowed SPIFFE identity.
 
+When you enable `tls.spiffe` or narrow `peerSpiffeIds` on a webhook, old and
+new pods can run behind the same Service during a rolling update. An old pod
+keeps its old rules. Until the old pods are gone, a caller that the new rules
+exclude can still reach the old ones. Drain or remove the old pods before you
+rely on the new rules. Check that the webhook answers on each port. A passing
+TCP or health check does not show that every webhook was admitted.
+
+Two webhooks in one EventSource that share a port with different rules are
+refused when the EventSource is validated.
+
 If the Workload API is not reachable when the EventSource starts, the
 EventSource fails to start. It does not fall back to plain HTTP.
 

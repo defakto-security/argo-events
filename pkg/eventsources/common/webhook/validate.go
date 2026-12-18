@@ -18,6 +18,7 @@ package webhook
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 
 	aev1 "github.com/argoproj/argo-events/pkg/apis/events/v1alpha1"
@@ -60,6 +61,37 @@ func ValidateWebhookContext(context *aev1.WebhookContext) error {
 		}
 	}
 	return nil
+}
+
+// ValidateSharedPorts checks webhooks that run in one EventSource. Webhooks on
+// the same port share one server, so they must use the same tls.spiffe rules.
+// The keys are the event names, used in the error message.
+func ValidateSharedPorts(contexts map[string]*aev1.WebhookContext) error {
+	first := map[string]string{} // port -> event name
+	for _, name := range sortedKeys(contexts) {
+		c := contexts[name]
+		if c == nil {
+			continue
+		}
+		prev, ok := first[c.Port]
+		if !ok {
+			first[c.Port] = name
+			continue
+		}
+		if spiffeSignature(contexts[prev]) != spiffeSignature(c) {
+			return fmt.Errorf("webhooks %q and %q share port %s but have different tls.spiffe settings", prev, name, c.Port)
+		}
+	}
+	return nil
+}
+
+func sortedKeys(m map[string]*aev1.WebhookContext) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // validateRoute validates a route
