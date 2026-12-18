@@ -17,6 +17,7 @@ limitations under the License.
 package webhook
 
 import (
+	"crypto/tls"
 	"net/http"
 	"sync"
 
@@ -64,6 +65,8 @@ type Route struct {
 	StartCh chan struct{}
 	// StartErr is set before StartCh fires when the route could not be started.
 	StartErr error
+	// spiffeTLS is the server TLS config built from Context.TLS.Spiffe, if set.
+	spiffeTLS *tls.Config
 	// EventSourceName refers to event source name
 	EventSourceName string
 	// EventName refers to event name

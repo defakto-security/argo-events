@@ -110,6 +110,10 @@ Webhooks on one port share one server. If any of them sets `tls.spiffe`, all
 of them must set the same `socketPath` and `peerSpiffeIds`. A webhook with
 different rules is refused and the EventSource fails to start.
 
+The `/health` path is served on the same port, so it needs a valid client
+certificate too. A plain HTTP health check from a load balancer or probe will
+fail. Use a TCP check, or a check that presents an allowed SPIFFE identity.
+
 If the Workload API is not reachable when the EventSource starts, the
 EventSource fails to start. It does not fall back to plain HTTP.
 

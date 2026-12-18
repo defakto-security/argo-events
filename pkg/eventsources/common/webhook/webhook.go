@@ -19,7 +19,6 @@ package webhook
 import (
 	"context"
 	"crypto/subtle"
-	"crypto/tls"
 	"fmt"
 	"net/http"
 	"sort"
@@ -114,21 +113,31 @@ func spiffeSignature(c *v1alpha1.WebhookContext) string {
 	return c.TLS.Spiffe.SocketPath + "\n" + strings.Join(ids, "\n")
 }
 
+// buildSpiffeTLS builds the SPIFFE TLS config of a route. It runs in the
+// route's own goroutine, because the first call can wait up to 30 seconds for
+// the Workload API and must not hold up other routes.
+func buildSpiffeTLS(route *Route) error {
+	if spiffeSignature(route.Context) == "" {
+		return nil
+	}
+	c, err := serverTLSConfig(route.Context.TLS.Spiffe)
+	if err != nil {
+		return fmt.Errorf("failed to build the SPIFFE TLS config for port %s: %w", route.Context.Port, err)
+	}
+	route.spiffeTLS = c
+	return nil
+}
+
 // starts a http server. It returns an error, and registers nothing, when the
 // route cannot be served safely.
 func startServer(router Router, controller *Controller) error {
 	route := router.GetRoute()
 	sig := spiffeSignature(route.Context)
 
-	// The SPIFFE TLS config is built before the port is claimed, so a failure
-	// does not leave a port that is marked active with nothing listening.
-	var spiffeTLS *tls.Config
-	if sig != "" {
-		var err error
-		spiffeTLS, err = serverTLSConfig(route.Context.TLS.Spiffe)
-		if err != nil {
-			return fmt.Errorf("failed to build the SPIFFE TLS config for port %s: %w", route.Context.Port, err)
-		}
+	// The SPIFFE TLS config was built by the route before it asked for activation.
+	spiffeTLS := route.spiffeTLS
+	if sig != "" && spiffeTLS == nil {
+		return fmt.Errorf("the SPIFFE TLS config for port %s was not built", route.Context.Port)
 	}
 
 	// start a http server only if no other configuration previously started the server on given port
@@ -261,6 +270,10 @@ func startServer(router Router, controller *Controller) error {
 // activateRoute activates a route to process incoming requests
 func activateRoute(router Router, controller *Controller) error {
 	route := router.GetRoute()
+	// Build the SPIFFE TLS config first. On failure the route is never sent for activation.
+	if err := buildSpiffeTLS(route); err != nil {
+		return err
+	}
 	// change status of route as a active route
 	controller.RouteActivateChan <- router
 

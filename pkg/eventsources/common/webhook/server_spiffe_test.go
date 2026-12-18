@@ -55,34 +55,47 @@ func portStartedAs(sig string) *Controller {
 	return c
 }
 
+// prepared builds the route's TLS config the way activateRoute does.
+func prepared(t *testing.T, r *fakeRouter) *fakeRouter {
+	t.Helper()
+	require.NoError(t, buildSpiffeTLS(r.route))
+	return r
+}
+
 func TestStartServerSpiffePortRules(t *testing.T) {
 	stubTLS(t, nil)
 	a := spiffeSignature(spiffeRouter("spiffe://*/sa/a").route.Context)
 
 	t.Run("spiffe route on a plain port is refused", func(t *testing.T) {
-		assert.Error(t, startServer(spiffeRouter("spiffe://*/sa/a"), portStartedAs("")))
+		assert.Error(t, startServer(prepared(t, spiffeRouter("spiffe://*/sa/a")), portStartedAs("")))
 	})
 	t.Run("plain route on a spiffe port is refused", func(t *testing.T) {
-		assert.Error(t, startServer(plainRouter(), portStartedAs(a)))
+		assert.Error(t, startServer(prepared(t, plainRouter()), portStartedAs(a)))
 	})
 	t.Run("different caller list is refused", func(t *testing.T) {
-		assert.Error(t, startServer(spiffeRouter("spiffe://*/sa/b"), portStartedAs(a)))
+		assert.Error(t, startServer(prepared(t, spiffeRouter("spiffe://*/sa/b")), portStartedAs(a)))
 	})
 	t.Run("same caller list shares the port", func(t *testing.T) {
-		assert.NoError(t, startServer(spiffeRouter("spiffe://*/sa/a"), portStartedAs(a)))
+		assert.NoError(t, startServer(prepared(t, spiffeRouter("spiffe://*/sa/a")), portStartedAs(a)))
 	})
 	t.Run("order of the list does not matter", func(t *testing.T) {
 		first := spiffeSignature(spiffeRouter("spiffe://*/sa/a", "spiffe://*/sa/b").route.Context)
-		assert.NoError(t, startServer(spiffeRouter("spiffe://*/sa/b", "spiffe://*/sa/a"), portStartedAs(first)))
+		assert.NoError(t, startServer(prepared(t, spiffeRouter("spiffe://*/sa/b", "spiffe://*/sa/a")), portStartedAs(first)))
 	})
 }
 
-func TestStartServerSpiffeBuildFailure(t *testing.T) {
+func TestBuildSpiffeTLSFailure(t *testing.T) {
 	stubTLS(t, errors.New("no workload api"))
 	c := NewController()
-	err := startServer(spiffeRouter("spiffe://*/sa/a"), c)
-	require.Error(t, err)
+	r := spiffeRouter("spiffe://*/sa/a")
+	require.Error(t, activateRoute(r, c))
 	assert.Empty(t, c.ActiveServerHandlers, "a failed route must not claim the port")
+	assert.Empty(t, c.RouteActivateChan, "a failed route must not ask for activation")
+}
+
+func TestStartServerNeedsBuiltConfig(t *testing.T) {
+	stubTLS(t, nil)
+	assert.Error(t, startServer(spiffeRouter("spiffe://*/sa/a"), NewController()))
 }
 
 func TestValidateRouteChecksTLS(t *testing.T) {
