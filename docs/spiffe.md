@@ -78,10 +78,54 @@ it.
 every `tls` block that goes through the shared TLS setup, such as the Kafka and
 JetStream EventBus and the HTTP trigger.
 
-It does not work yet for:
+On a webhook EventSource, the same field checks the caller. See
+[Webhook servers](#webhook-servers).
 
-- The Pulsar event source and trigger. They reject `spiffe`.
-- Webhook EventSource servers that check their callers.
+It does not work yet for the Pulsar event source and trigger. They reject
+`spiffe`.
+
+## Webhook servers
+
+A webhook EventSource can require a SPIFFE caller. Set `tls.spiffe` on the
+webhook. The server presents its SVID, requires a client certificate, and
+refuses a caller whose ID is not in `peerSpiffeIds`.
+
+```yaml
+webhook:
+  example:
+    port: "12000"
+    endpoint: /example
+    method: POST
+    tls:
+      spiffe:
+        socketPath: /spiffe-workload-api/spire-agent.sock
+        peerSpiffeIds:
+          - spiffe://*/**/ns/gateway-system/sa/nginx-*
+```
+
+On a webhook, `tls` only supports `spiffe`, and `spiffe` cannot be combined
+with `serverCertSecret` or `serverKeySecret`.
+
+Webhooks on one port share one server. If any of them sets `tls.spiffe`, all
+of them must set the same `socketPath` and `peerSpiffeIds`. A webhook with
+different rules is refused and the EventSource fails to start.
+
+The `/health` path is served on the same port, so it needs a valid client
+certificate too. A plain HTTP health check from a load balancer or probe will
+fail. Use a TCP check, or a check that presents an allowed SPIFFE identity.
+
+When you enable `tls.spiffe` or narrow `peerSpiffeIds` on a webhook, old and
+new pods can run behind the same Service during a rolling update. An old pod
+keeps its old rules. Until the old pods are gone, a caller that the new rules
+exclude can still reach the old ones. Drain or remove the old pods before you
+rely on the new rules. Check that the webhook answers on each port. A passing
+TCP or health check does not show that every webhook was admitted.
+
+Two webhooks in one EventSource that share a port with different rules are
+refused when the EventSource is validated.
+
+If the Workload API is not reachable when the EventSource starts, the
+EventSource fails to start. It does not fall back to plain HTTP.
 
 ## Example
 
@@ -92,4 +136,5 @@ See `examples/eventbus/kafka-spiffe.yaml` in the repository.
 - A SPIFFE Workload API socket reachable from the pod.
 - An Argo Events image that includes SPIFFE support, for the controller, the
   EventSource pods and the Sensor pods. An older image ignores `spiffe` and
-  connects without a client certificate.
+  connects without a client certificate. An older EventSource image ignores
+  `tls` on a webhook and serves plain HTTP.

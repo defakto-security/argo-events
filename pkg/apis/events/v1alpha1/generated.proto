@@ -3520,6 +3520,13 @@ message WebhookContext {
   // BasicAuth holds the username and password secret selectors for basic authentication
   // +optional
   optional BasicAuth basicAuth = 10;
+
+  // TLS configures the server to use a SPIFFE identity. The server presents its SVID,
+  // requires a client certificate, and only accepts callers that match spiffe.peerSpiffeIds.
+  // It cannot be combined with serverCertSecret or serverKeySecret.
+  // Only the spiffe field is supported here.
+  // +optional
+  optional TLSConfig tls = 11;
 }
 
 // CalendarEventSource describes an HTTP based EventSource

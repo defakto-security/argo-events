@@ -18,6 +18,7 @@ package webhook
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 
 	aev1 "github.com/argoproj/argo-events/pkg/apis/events/v1alpha1"
@@ -48,7 +49,49 @@ func ValidateWebhookContext(context *aev1.WebhookContext) error {
 			return fmt.Errorf("invalid basicAuth config, %w", err)
 		}
 	}
+	if context.TLS != nil {
+		if context.TLS.Spiffe == nil {
+			return fmt.Errorf("tls on a webhook only supports spiffe, use serverCertSecret and serverKeySecret for certificate files")
+		}
+		if context.ServerCertSecret != nil || context.ServerKeySecret != nil {
+			return fmt.Errorf("tls.spiffe cannot be combined with serverCertSecret or serverKeySecret")
+		}
+		if err := aev1.ValidateTLSConfig(context.TLS); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// ValidateSharedPorts checks webhooks that run in one EventSource. Webhooks on
+// the same port share one server, so they must use the same tls.spiffe rules.
+// The keys are the event names, used in the error message.
+func ValidateSharedPorts(contexts map[string]*aev1.WebhookContext) error {
+	first := map[string]string{} // port -> event name
+	for _, name := range sortedKeys(contexts) {
+		c := contexts[name]
+		if c == nil {
+			continue
+		}
+		prev, ok := first[c.Port]
+		if !ok {
+			first[c.Port] = name
+			continue
+		}
+		if spiffeSignature(contexts[prev]) != spiffeSignature(c) {
+			return fmt.Errorf("webhooks %q and %q share port %s but have different tls.spiffe settings", prev, name, c.Port)
+		}
+	}
+	return nil
+}
+
+func sortedKeys(m map[string]*aev1.WebhookContext) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // validateRoute validates a route
@@ -58,6 +101,11 @@ func validateRoute(r *Route) error {
 	}
 	if r.Context == nil {
 		return fmt.Errorf("webhook can't be nil")
+	}
+	if r.Context.TLS != nil {
+		if err := ValidateWebhookContext(r.Context); err != nil {
+			return err
+		}
 	}
 	if r.StartCh == nil {
 		return fmt.Errorf("start channel can't be nil")

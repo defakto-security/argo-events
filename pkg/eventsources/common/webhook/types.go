@@ -17,6 +17,7 @@ limitations under the License.
 package webhook
 
 import (
+	"crypto/tls"
 	"net/http"
 	"sync"
 
@@ -62,6 +63,10 @@ type Route struct {
 	Logger *zap.SugaredLogger
 	// StartCh controls the
 	StartCh chan struct{}
+	// StartErr is set before StartCh fires when the route could not be started.
+	StartErr error
+	// spiffeTLS is the server TLS config built from Context.TLS.Spiffe, if set.
+	spiffeTLS *tls.Config
 	// EventSourceName refers to event source name
 	EventSourceName string
 	// EventName refers to event name
@@ -81,6 +86,9 @@ type Route struct {
 type Controller struct {
 	// ActiveServerHandlers keeps track of currently active mux/router for the http servers.
 	ActiveServerHandlers map[string]*mux.Router
+	// ServerSpiffeSignatures records the tls.spiffe rules each active port was started with.
+	// An empty value means the port does not use spiffe.
+	ServerSpiffeSignatures map[string]string
 	// AllRoutes keep track of routes that are already registered with server and their status active or inactive
 	AllRoutes map[string]*mux.Route
 	// RouteActivateChan handles activation of routes

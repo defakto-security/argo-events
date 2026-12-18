@@ -20765,7 +20765,8 @@ TLSConfig
 <a href="#argoproj.io/v1alpha1.PulsarTrigger">PulsarTrigger</a>,
 <a href="#argoproj.io/v1alpha1.RedisEventSource">RedisEventSource</a>,
 <a href="#argoproj.io/v1alpha1.RedisStreamEventSource">RedisStreamEventSource</a>,
-<a href="#argoproj.io/v1alpha1.StorageGridEventSource">StorageGridEventSource</a>)
+<a href="#argoproj.io/v1alpha1.StorageGridEventSource">StorageGridEventSource</a>,
+<a href="#argoproj.io/v1alpha1.WebhookContext">WebhookContext</a>)
 </p>
 
 <p>
@@ -22896,6 +22897,29 @@ large” response. Default value: 1048576 (1MB).
 
 BasicAuth holds the username and password secret selectors for basic
 authentication
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>tls</code></br> <em> <a href="#argoproj.io/v1alpha1.TLSConfig">
+TLSConfig </a> </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+TLS configures the server to use a SPIFFE identity. The server presents
+its SVID, requires a client certificate, and only accepts callers that
+match spiffe.peerSpiffeIds. It cannot be combined with serverCertSecret
+or serverKeySecret. Only the spiffe field is supported here.
 </p>
 
 </td>

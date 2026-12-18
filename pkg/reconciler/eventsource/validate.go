@@ -6,6 +6,7 @@ import (
 
 	aev1 "github.com/argoproj/argo-events/pkg/apis/events/v1alpha1"
 	"github.com/argoproj/argo-events/pkg/eventsources"
+	"github.com/argoproj/argo-events/pkg/eventsources/common/webhook"
 )
 
 // ValidateEventSource validates if the eventSource is valid
@@ -13,6 +14,16 @@ func ValidateEventSource(eventSource *aev1.EventSource) error {
 	recreateTypes := make(map[aev1.EventSourceType]bool)
 	for _, esType := range aev1.RecreateStrategyEventSources {
 		recreateTypes[esType] = true
+	}
+
+	contexts := make(map[string]*aev1.WebhookContext, len(eventSource.Spec.Webhook))
+	for name, w := range eventSource.Spec.Webhook {
+		w := w
+		contexts[name] = &w.WebhookContext
+	}
+	if err := webhook.ValidateSharedPorts(contexts); err != nil {
+		eventSource.Status.MarkSourcesNotProvided("InvalidEventSource", err.Error())
+		return err
 	}
 
 	servers, _ := eventsources.GetEventingServers(eventSource, nil)

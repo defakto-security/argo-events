@@ -21,6 +21,7 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/gorilla/mux"
@@ -30,6 +31,7 @@ import (
 	eventsourcecommon "github.com/argoproj/argo-events/pkg/eventsources/common"
 	metrics "github.com/argoproj/argo-events/pkg/metrics"
 	"github.com/argoproj/argo-events/pkg/shared/logging"
+	"github.com/argoproj/argo-events/pkg/shared/spiffe"
 	sharedutil "github.com/argoproj/argo-events/pkg/shared/util"
 )
 
@@ -77,7 +79,7 @@ func ProcessRouteStatus(ctrl *Controller) {
 		select {
 		case router := <-ctrl.RouteActivateChan:
 			// start server if it has not been started on this port
-			startServer(router, ctrl)
+			router.GetRoute().StartErr = startServer(router, ctrl)
 			// to allow route process incoming requests
 			router.GetRoute().StartCh <- struct{}{}
 
@@ -97,11 +99,60 @@ func parseBearerAuthorization(authHeader string) (string, bool) {
 	return parts[1], true
 }
 
-// starts a http server
-func startServer(router Router, controller *Controller) {
+// serverTLSConfig builds the SPIFFE TLS config of a server. Tests replace it.
+var serverTLSConfig = spiffe.ServerTLSConfig
+
+// spiffeSignature identifies the SPIFFE caller rules of a route. It is empty
+// for a route that does not use spiffe.
+func spiffeSignature(c *v1alpha1.WebhookContext) string {
+	if c.TLS == nil || c.TLS.Spiffe == nil {
+		return ""
+	}
+	ids := append([]string(nil), c.TLS.Spiffe.PeerSpiffeIDs...)
+	sort.Strings(ids)
+	return c.TLS.Spiffe.SocketPath + "\n" + strings.Join(ids, "\n")
+}
+
+// buildSpiffeTLS builds the SPIFFE TLS config of a route. It runs in the
+// route's own goroutine, because the first call can wait up to 30 seconds for
+// the Workload API and must not hold up other routes.
+func buildSpiffeTLS(route *Route) error {
+	if spiffeSignature(route.Context) == "" {
+		return nil
+	}
+	c, err := serverTLSConfig(route.Context.TLS.Spiffe)
+	if err != nil {
+		return fmt.Errorf("failed to build the SPIFFE TLS config for port %s: %w", route.Context.Port, err)
+	}
+	route.spiffeTLS = c
+	return nil
+}
+
+// starts a http server. It returns an error, and registers nothing, when the
+// route cannot be served safely.
+func startServer(router Router, controller *Controller) error {
+	route := router.GetRoute()
+	sig := spiffeSignature(route.Context)
+
+	// The SPIFFE TLS config was built by the route before it asked for activation.
+	spiffeTLS := route.spiffeTLS
+	if sig != "" && spiffeTLS == nil {
+		return fmt.Errorf("the SPIFFE TLS config for port %s was not built", route.Context.Port)
+	}
+
 	// start a http server only if no other configuration previously started the server on given port
 	Lock.Lock()
-	route := router.GetRoute()
+	defer Lock.Unlock()
+	if controller.ServerSpiffeSignatures == nil {
+		controller.ServerSpiffeSignatures = map[string]string{}
+	}
+	// One server answers every route on a port, so all routes on it must use the
+	// same SPIFFE rules. A route must never be served with weaker rules than it asks for.
+	if _, ok := controller.ActiveServerHandlers[route.Context.Port]; ok {
+		if got := controller.ServerSpiffeSignatures[route.Context.Port]; got != sig {
+			return fmt.Errorf("port %s is already served with different tls.spiffe settings, all webhooks on one port must use the same tls.spiffe or none", route.Context.Port)
+		}
+	}
 	if _, ok := controller.ActiveServerHandlers[route.Context.Port]; !ok {
 		handler := mux.NewRouter()
 		server := &http.Server{
@@ -110,10 +161,18 @@ func startServer(router Router, controller *Controller) {
 		}
 
 		controller.ActiveServerHandlers[route.Context.Port] = handler
+		controller.ServerSpiffeSignatures[route.Context.Port] = sig
 
 		// start http server
 		go func() {
 			switch {
+			case spiffeTLS != nil:
+				server.TLSConfig = spiffeTLS
+				// The certificate comes from the SVID, so the file names are empty.
+				err := server.ListenAndServeTLS("", "")
+				if err != nil {
+					route.Logger.With("port", route.Context.Port).Errorw("failed to listen and serve with SPIFFE TLS", zap.Error(err))
+				}
 			case route.Context.ServerCertSecret != nil && route.Context.ServerKeySecret != nil:
 				certPath, err := sharedutil.GetSecretVolumePath(route.Context.ServerCertSecret)
 				if err != nil {
@@ -205,12 +264,16 @@ func startServer(router Router, controller *Controller) {
 		})
 	}
 
-	Lock.Unlock()
+	return nil
 }
 
 // activateRoute activates a route to process incoming requests
-func activateRoute(router Router, controller *Controller) {
+func activateRoute(router Router, controller *Controller) error {
 	route := router.GetRoute()
+	// Build the SPIFFE TLS config first. On failure the route is never sent for activation.
+	if err := buildSpiffeTLS(route); err != nil {
+		return err
+	}
 	// change status of route as a active route
 	controller.RouteActivateChan <- router
 
@@ -219,8 +282,13 @@ func activateRoute(router Router, controller *Controller) {
 	// start a http server before marking the route as ready
 	<-route.StartCh
 
+	if route.StartErr != nil {
+		return route.StartErr
+	}
+
 	route.Active = true
 	route.Logger.With(logging.LabelPort, route.Context.Port, logging.LabelEndpoint, route.Context.Endpoint).Info("route is activated")
+	return nil
 }
 
 // manageRouteChannels consumes data from route's data channel and stops the processing when the event source is stopped/removed
@@ -273,7 +341,10 @@ func ManageRoute(ctx context.Context, router Router, controller *Controller, dis
 	}()
 
 	logger.Info("activating the route...")
-	activateRoute(router, controller)
+	if err := activateRoute(router, controller); err != nil {
+		logger.Errorw("failed to activate the route", zap.Error(err))
+		return err
+	}
 
 	logger.Info("running operations post route activation...")
 	if err := router.PostActivate(); err != nil {

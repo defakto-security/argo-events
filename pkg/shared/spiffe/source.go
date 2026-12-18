@@ -87,3 +87,18 @@ func ClientTLSConfig(c *aev1.SPIFFEConfig) (*tls.Config, error) {
 	}
 	return tlsconfig.MTLSClientConfig(s, s, m.Authorizer()), nil
 }
+
+// ServerTLSConfig returns a mutual TLS config for a server. It presents our
+// SVID, requires a client certificate, and only accepts a client whose ID
+// matches peerSpiffeIds. Rotated SVIDs are used for each new connection.
+func ServerTLSConfig(c *aev1.SPIFFEConfig) (*tls.Config, error) {
+	m, err := NewMatcher(c)
+	if err != nil {
+		return nil, err
+	}
+	s, err := sourceFor(c.SocketPath)
+	if err != nil {
+		return nil, err
+	}
+	return tlsconfig.MTLSServerConfig(s, s, m.Authorizer()), nil
+}

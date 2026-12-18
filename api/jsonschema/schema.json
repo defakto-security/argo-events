@@ -4777,6 +4777,10 @@
           "$ref": "#/definitions/io.k8s.api.core.v1.SecretKeySelector",
           "description": "ServerKeyPath refers the file that contains private key"
         },
+        "tls": {
+          "$ref": "#/definitions/io.argoproj.events.v1alpha1.TLSConfig",
+          "description": "TLS configures the server to use a SPIFFE identity. The server presents its SVID, requires a client certificate, and only accepts callers that match spiffe.peerSpiffeIds. It cannot be combined with serverCertSecret or serverKeySecret. Only the spiffe field is supported here."
+        },
         "url": {
           "description": "URL is the url of the server.",
           "type": "string"
@@ -4836,6 +4840,10 @@
         "serverKeySecret": {
           "$ref": "#/definitions/io.k8s.api.core.v1.SecretKeySelector",
           "description": "ServerKeyPath refers the file that contains private key"
+        },
+        "tls": {
+          "$ref": "#/definitions/io.argoproj.events.v1alpha1.TLSConfig",
+          "description": "TLS configures the server to use a SPIFFE identity. The server presents its SVID, requires a client certificate, and only accepts callers that match spiffe.peerSpiffeIds. It cannot be combined with serverCertSecret or serverKeySecret. Only the spiffe field is supported here."
         },
         "url": {
           "description": "URL is the url of the server.",
