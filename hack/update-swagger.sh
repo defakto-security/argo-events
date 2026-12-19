@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 set -o errexit
 set -o nounset
@@ -18,10 +18,13 @@ output="api/openapi-spec/swagger.json"
 
 go install -mod=vendor ./vendor/github.com/go-swagger/go-swagger/cmd/swagger
 
-curl -Ls https://raw.githubusercontent.com/kubernetes/kubernetes/release-1.32/api/openapi-spec/swagger.json -o ${k8s_swagger}
+curl -Ls https://raw.githubusercontent.com/kubernetes/kubernetes/release-1.37/api/openapi-spec/swagger.json -o ${k8s_swagger}
 
 go run ./hack/gen-openapi-spec/main.go ${VERSION} ${k8s_swagger} ${kubeified_swagger}
 
-swagger flatten --with-flatten minimal ${kubeified_swagger} -o ${output}
+# Call the binary just installed directly: GOPATH/bin may not be on PATH.
+swagger="$(go env GOPATH)/bin/swagger"
 
-swagger validate ${output}
+${swagger} flatten --with-flatten minimal ${kubeified_swagger} -o ${output}
+
+${swagger} validate ${output}
