@@ -38,6 +38,7 @@ var (
 // Metrics represents EventSource metrics information
 type Metrics struct {
 	namespace               string
+	readiness               func() error
 	runningEventServices    *prometheus.GaugeVec
 	eventsSent              *prometheus.CounterVec
 	eventsSentFailed        *prometheus.CounterVec
@@ -205,6 +206,25 @@ func (m *Metrics) ActionDuration(sensorName, triggerName string, num float64) {
 	m.actionDuration.WithLabelValues(sensorName, triggerName).Observe(num)
 }
 
+// SetReadiness sets the check behind /readyz. Call it before Run. Without a
+// check, /readyz always answers 200.
+func (m *Metrics) SetReadiness(check func() error) {
+	m.readiness = check
+}
+
+// readyzHandler answers 200 when the readiness check passes, else 503 with the reason.
+func (m *Metrics) readyzHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		if m.readiness != nil {
+			if err := m.readiness(); err != nil {
+				http.Error(w, err.Error(), http.StatusServiceUnavailable)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
 // Run starts a metrics server
 func (m *Metrics) Run(ctx context.Context, addr string) {
 	log := logging.FromContext(ctx)
@@ -214,6 +234,7 @@ func (m *Metrics) Run(ctx context.Context, addr string) {
 	recordBuildInfo()
 
 	http.Handle("/metrics", promhttp.HandlerFor(metricsRegistry, promhttp.HandlerOpts{}))
+	http.Handle("/readyz", m.readyzHandler())
 
 	log.Info("starting metrics server")
 	if err := http.ListenAndServe(addr, nil); err != nil {

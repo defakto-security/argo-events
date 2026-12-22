@@ -30,10 +30,12 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/argoproj/argo-events/pkg/apis/events/v1alpha1"
 	controllerscommon "github.com/argoproj/argo-events/pkg/reconciler/common"
+	"github.com/argoproj/argo-events/pkg/shared/spiffe"
 	sharedutil "github.com/argoproj/argo-events/pkg/shared/util"
 )
 
@@ -131,6 +133,15 @@ func buildDeployment(args *AdaptorArgs, eventBus *v1alpha1.EventBus) (*appv1.Dep
 			Name:      args.Sensor.Name,
 		},
 		Spec: args.Sensor.Spec,
+	}
+	// With tls.spiffe in use the pod is Ready only once it has an SVID.
+	if len(spiffe.SensorSocketPaths(sensorCopy, &eventBus.Status.Config)) > 0 {
+		deploymentSpec.Template.Spec.Containers[0].ReadinessProbe = &corev1.Probe{
+			ProbeHandler: corev1.ProbeHandler{
+				HTTPGet: &corev1.HTTPGetAction{Path: "/readyz", Port: intstr.FromString("metrics")},
+			},
+			PeriodSeconds: 5,
+		}
 	}
 	sensorBytes, err := json.Marshal(sensorCopy)
 	if err != nil {

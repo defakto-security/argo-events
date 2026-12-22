@@ -486,3 +486,37 @@ func TestBuildDeploymentSpiffeKafka(t *testing.T) {
 	}
 	assert.True(t, hasMount, "the Workload API socket mount from spec.template must reach the container")
 }
+
+func TestBuildDeploymentSpiffeReadinessProbe(t *testing.T) {
+	const socket = "/spiffe-workload-api/agent.sock"
+	spiffeTLS := &v1alpha1.TLSConfig{Spiffe: &v1alpha1.SPIFFEConfig{SocketPath: socket, PeerSpiffeIDs: []string{"spiffe://td/sa/x"}}}
+
+	t.Run("no spiffe, no probe", func(t *testing.T) {
+		deployment, err := buildDeployment(&AdaptorArgs{Image: testImage, Sensor: sensorObj, Labels: testLabels}, fakeEventBusKafka)
+		assert.Nil(t, err)
+		assert.Nil(t, deployment.Spec.Template.Spec.Containers[0].ReadinessProbe)
+	})
+
+	t.Run("spiffe on the EventBus", func(t *testing.T) {
+		bus := fakeEventBusKafka.DeepCopy()
+		bus.Status.Config.Kafka.TLS = spiffeTLS
+		deployment, err := buildDeployment(&AdaptorArgs{Image: testImage, Sensor: sensorObj, Labels: testLabels}, bus)
+		assert.Nil(t, err)
+		probe := deployment.Spec.Template.Spec.Containers[0].ReadinessProbe
+		if assert.NotNil(t, probe) {
+			assert.Equal(t, "/readyz", probe.HTTPGet.Path)
+			assert.Equal(t, "metrics", probe.HTTPGet.Port.StrVal)
+		}
+	})
+
+	t.Run("spiffe on an HTTP trigger", func(t *testing.T) {
+		sensor := sensorObj.DeepCopy()
+		sensor.Spec.Triggers = []v1alpha1.Trigger{{Template: &v1alpha1.TriggerTemplate{
+			Name: "t",
+			HTTP: &v1alpha1.HTTPTrigger{URL: "https://x", TLS: spiffeTLS},
+		}}}
+		deployment, err := buildDeployment(&AdaptorArgs{Image: testImage, Sensor: sensor, Labels: testLabels}, fakeEventBusKafka)
+		assert.Nil(t, err)
+		assert.NotNil(t, deployment.Spec.Template.Spec.Containers[0].ReadinessProbe)
+	})
+}

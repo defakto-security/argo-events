@@ -16,6 +16,7 @@ import (
 	"github.com/argoproj/argo-events/pkg/metrics"
 	"github.com/argoproj/argo-events/pkg/sensors"
 	"github.com/argoproj/argo-events/pkg/shared/logging"
+	"github.com/argoproj/argo-events/pkg/shared/spiffe"
 	sharedutil "github.com/argoproj/argo-events/pkg/shared/util"
 )
 
@@ -78,6 +79,13 @@ func Start() {
 
 	ctx := logging.WithLogger(signals.SetupSignalHandler(), logger)
 	m := metrics.NewMetrics(sensor.Namespace)
+	// With tls.spiffe in use, /readyz fails until each Workload API socket has
+	// given a first SVID, so the pod is not Ready (and a rollout does not
+	// proceed) while it cannot call its triggers or reach the EventBus.
+	if socketPaths := spiffe.SensorSocketPaths(sensor, busConfig); len(socketPaths) > 0 {
+		spiffe.Warm(ctx, socketPaths)
+		m.SetReadiness(func() error { return spiffe.Ready(socketPaths) })
+	}
 	go m.Run(ctx, fmt.Sprintf(":%d", v1alpha1.SensorMetricsPort))
 
 	logger.Infow("starting sensor server", "version", argoevents.GetVersion())
