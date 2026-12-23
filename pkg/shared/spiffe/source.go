@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/spiffe/go-spiffe/v2/bundle/x509bundle"
@@ -30,6 +31,9 @@ type x509Source interface {
 type entry struct {
 	mu  sync.Mutex
 	src x509Source
+	// ready is set after src is. Ready reads it without taking mu, because mu
+	// is held for the whole wait for the first SVID.
+	ready atomic.Bool
 }
 
 var (
@@ -70,6 +74,7 @@ func sourceFor(socketPath string) (x509Source, error) {
 		return nil, fmt.Errorf("failed to open the SPIFFE Workload API at %s: %w", socketPath, err)
 	}
 	e.src = s
+	e.ready.Store(true)
 	return s, nil
 }
 

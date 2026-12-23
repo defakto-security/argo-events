@@ -72,6 +72,18 @@ spec:
 When a `tls` block sets `spiffe`, the controller mounts no Secret volumes for
 it.
 
+### Sensor readiness
+
+A Sensor that sets `spiffe` on a trigger or on its EventBus gets a readiness
+probe. The probe calls `/readyz` on the metrics port and fails until each
+Workload API socket has delivered a first SVID. The pod is not Ready, and a
+rolling update keeps the old pod, until then. Without the probe, a Sensor with
+no SVID would look healthy and fail on its first event.
+
+The probe covers the first SVID only. If the agent later stops answering, the
+Sensor keeps the last SVID until it expires. EventSources get no probe from this
+check.
+
 ## Where it works
 
 `peerSpiffeIds` checks the server when Argo Events connects out. It works for
